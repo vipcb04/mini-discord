@@ -1,6 +1,6 @@
 # Mini Discord — Real-time Team Collaboration Platform
 
-Đồ án Kiến trúc Phần mềm (Năm 4) áp dụng **Clean Modular Monolith (Multi-instance)**, **Broker Pub/Sub (Redis)**, **Event-Driven Architecture (RabbitMQ)**, **CQRS (Snowflake Cursor)** và **10 GoF Design Patterns**.
+Đồ án Kiến trúc Phần mềm  áp dụng **Clean Modular Monolith (Multi-instance)**, **Broker Pub/Sub (Redis)**, **Event-Driven Architecture (RabbitMQ)**, **CQRS (Snowflake Cursor)** và **10 GoF Design Patterns**.
 
 ## 1. Quy tắc Chống Conflict cho 3 Thành viên
 
