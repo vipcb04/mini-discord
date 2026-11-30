@@ -1,0 +1,9 @@
+# Replace @member1, @member2, @member3 with actual GitHub usernames
+/src/main/java/com/collab/workspace/            @member1
+/src/main/resources/application-workspace.yml   @member1
+
+/src/main/java/com/collab/messaging/            @member2
+/src/main/resources/application-messaging.yml   @member2
+
+/src/main/java/com/collab/engagement/           @member3
+/src/main/resources/application-engagement.yml  @member3

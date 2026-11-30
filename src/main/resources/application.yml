@@ -1,0 +1,54 @@
+server:
+  port: 8080
+
+app:
+  instance-id: ${INSTANCE_ID:local-node}
+  snowflake:
+    node-id: ${SNOWFLAKE_NODE_ID:1}
+
+spring:
+  application:
+    name: mini-discord-collab
+  # Each team member edits ONLY their own module YAML file to avoid Git conflicts!
+  config:
+    import:
+      - optional:classpath:application-workspace.yml
+      - optional:classpath:application-messaging.yml
+      - optional:classpath:application-engagement.yml
+
+  datasource:
+    # Connects to the MySQL 8 server; each module's @Entity specifies its own database via @Table(catalog = "...")
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/workspace_iam?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC&characterEncoding=UTF-8
+    username: ${MYSQL_USER:collab_user}
+    password: ${MYSQL_PASSWORD:collab_password}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        format_sql: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

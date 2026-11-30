@@ -1,0 +1,13 @@
+# =========================================================
+# [MEMBER 3 - ENGAGEMENT & INTEGRATIONS] Module Configuration
+# Only Member 3 should edit this file.
+# =========================================================
+engagement:
+  presence:
+    heartbeat-ttl-seconds: 35
+  storage:
+    # Switch between 'local' and 'cloud-mock' to demonstrate Adapter Pattern
+    provider: ${STORAGE_PROVIDER:local}
+    local-dir: ./uploads
+  mail:
+    from: noreply@minidiscord.local

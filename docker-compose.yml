@@ -1,0 +1,137 @@
+services:
+  # ==========================================================
+  # 1. MySQL 8 (1 Container -> 3 Independent Databases)
+  #    - workspace_iam        (Member 1)
+  #    - messaging_core       (Member 2)
+  #    - presence_integration (Member 3)
+  # ==========================================================
+  mysql:
+    image: mysql:8.0
+    container_name: collab-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_USER: collab_user
+      MYSQL_PASSWORD: collab_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ==========================================================
+  # 2. Redis 7 (WebSocket Pub/Sub Backplane, Presence TTL, Cache)
+  # ==========================================================
+  redis:
+    image: redis:7-alpine
+    container_name: collab-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # ==========================================================
+  # 3. RabbitMQ (Event-Driven Async Notifications & DLQ)
+  #    Management UI: http://localhost:15672 (guest / guest)
+  # ==========================================================
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: collab-rabbitmq
+    restart: unless-stopped
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ==========================================================
+  # 4. Mailpit (Local Email Inbox for Offline @mention Demo)
+  #    Web Inbox UI: http://localhost:8025
+  # ==========================================================
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: collab-mailpit
+    restart: unless-stopped
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  # ==========================================================
+  # 5. Multi-Instance Backend (Horizontal Scaling + Failover Demo)
+  #    Run `docker stop collab-app-1` during defense to demo failover!
+  # ==========================================================
+  app-1:
+    build: .
+    container_name: collab-app-1
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      INSTANCE_ID: app-1
+      SNOWFLAKE_NODE_ID: 1
+      MYSQL_HOST: mysql
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      MAIL_HOST: mailpit
+    volumes:
+      - shared_uploads:/app/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  app-2:
+    build: .
+    container_name: collab-app-2
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      INSTANCE_ID: app-2
+      SNOWFLAKE_NODE_ID: 2
+      MYSQL_HOST: mysql
+      REDIS_HOST: redis
+      RABBITMQ_HOST: rabbitmq
+      MAIL_HOST: mailpit
+    volumes:
+      - shared_uploads:/app/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  # ==========================================================
+  # 6. Nginx Load Balancer (REST + WebSocket Upgrade)
+  #    Single Entry Point: http://localhost:8080
+  # ==========================================================
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: collab-nginx
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - app-1
+      - app-2
+
+volumes:
+  mysql_data:
+  shared_uploads:

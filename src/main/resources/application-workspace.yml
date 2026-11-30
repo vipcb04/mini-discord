@@ -1,0 +1,10 @@
+# =========================================================
+# [MEMBER 1 - WORKSPACE & IAM] Module Configuration
+# Only Member 1 should edit this file.
+# =========================================================
+workspace:
+  jwt:
+    secret: ${JWT_SECRET:mini-discord-super-secret-jwt-key-change-me-in-production-2026}
+    expiration-ms: 86400000 # 24 hours
+  permission-cache:
+    ttl-seconds: 300

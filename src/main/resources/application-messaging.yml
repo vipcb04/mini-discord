@@ -1,0 +1,14 @@
+# =========================================================
+# [MEMBER 2 - MESSAGING CORE] Module Configuration
+# Only Member 2 should edit this file.
+# =========================================================
+messaging:
+  redis-pubsub:
+    channel-topic: collab:ws:broadcast
+  automod:
+    banned-words:
+      - spam-link
+      - badword1
+      - badword2
+  cursor:
+    default-page-size: 50
