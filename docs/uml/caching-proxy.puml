@@ -1,0 +1,54 @@
+@startuml
+title Caching Proxy - Permission Evaluation
+skinparam classAttributeIconSize 0
+
+interface PermissionEvaluator <<Subject>> {
+  +hasPermission(userId, channelId, permission)
+}
+
+class CachedPermissionEvaluatorProxy <<Proxy>> {
+  +hasPermission(userId, channelId, permission)
+  +getEffectiveMask(userId, channelId)
+}
+
+interface PermissionMaskProvider <<RealSubject Port>> {
+  +getEffectiveMask(userId, channelId)
+}
+
+class DbPermissionEvaluator <<RealSubject>> {
+  +getEffectiveMask(userId, channelId)
+}
+
+interface PermissionCache <<Cache Port>> {
+  +get(userId, channelId)
+  +put(userId, channelId, mask)
+  +invalidateChannel(channelId)
+  +invalidateRoles(serverId, roleIds)
+}
+
+class RedisPermissionCache <<Cache Adapter>>
+
+interface PermissionQueryPort <<Public Port>> {
+  +hasPermission(userId, channelId, permission)
+}
+
+class PermissionQueryPortAdapter <<Adapter>>
+
+PermissionQueryPortAdapter ..|> PermissionQueryPort
+PermissionQueryPortAdapter --> PermissionEvaluator : delegates
+CachedPermissionEvaluatorProxy ..|> PermissionEvaluator
+CachedPermissionEvaluatorProxy --> PermissionMaskProvider : cache miss
+CachedPermissionEvaluatorProxy --> PermissionCache : lookup and populate
+DbPermissionEvaluator ..|> PermissionMaskProvider
+RedisPermissionCache ..|> PermissionCache
+
+note right of CachedPermissionEvaluatorProxy
+  A cache hit returns the stored mask.
+  A miss asks the real subject, stores
+  the mask, then evaluates the permission.
+  The proxy exposes PermissionEvaluator;
+  the DB subject supplies masks via
+  PermissionMaskProvider.
+end note
+
+@enduml

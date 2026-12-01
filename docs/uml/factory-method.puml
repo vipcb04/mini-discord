@@ -1,0 +1,43 @@
+@startuml
+title Factory Method - Channel
+skinparam classAttributeIconSize 0
+
+abstract class ChannelFactory <<Creator>> {
+  +createChannel(id, name, parent)
+  #newChannel(id, name)
+}
+
+class TextChannelFactory <<ConcreteCreator>>
+class AnnouncementChannelFactory <<ConcreteCreator>>
+class ReadOnlyChannelFactory <<ConcreteCreator>>
+
+abstract class ChannelLeaf <<Product>>
+class TextChannel <<ConcreteProduct>>
+class AnnouncementChannel <<ConcreteProduct>>
+class ReadOnlyChannel <<ConcreteProduct>>
+
+class ChannelFactoryRegistry <<Creator Registry>> {
+  +createChannel(type, id, name, parent)
+}
+
+enum ChannelType <<Product Type Key>> {
+  TEXT
+  ANNOUNCEMENT
+  READ_ONLY
+}
+
+class CategoryNode <<Composite>>
+
+ChannelFactory <|-- TextChannelFactory
+ChannelFactory <|-- AnnouncementChannelFactory
+ChannelFactory <|-- ReadOnlyChannelFactory
+ChannelLeaf <|-- TextChannel
+ChannelLeaf <|-- AnnouncementChannel
+ChannelLeaf <|-- ReadOnlyChannel
+
+ChannelFactoryRegistry --> ChannelType : resolves
+ChannelFactoryRegistry o--> ChannelFactory : selects
+ChannelFactory ..> ChannelLeaf : creates
+ChannelFactory ..> CategoryNode : attaches product to parent
+
+@enduml

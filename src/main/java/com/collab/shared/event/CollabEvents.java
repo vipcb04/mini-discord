@@ -36,8 +36,15 @@ public final class CollabEvents {
 
     public record MemberModeratedEvent(
             Long serverId,
+            Long actorId,
             Long targetUserId,
             String action,
             Instant occurredAt
-    ) {}
+    ) {
+        public MemberModeratedEvent {
+            if (serverId == null || actorId == null || targetUserId == null || action == null || occurredAt == null) {
+                throw new IllegalArgumentException("Member moderation event fields must not be null");
+            }
+        }
+    }
 }

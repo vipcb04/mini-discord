@@ -1,0 +1,75 @@
+@startuml
+title C4 Component Diagram - Workspace Module
+left to right direction
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+
+package "Workspace module" as Workspace {
+  package "api" as ApiLayer {
+    component "REST Controllers\nAuth, Server, Channel, Role, Invite, Audit" as Api
+  }
+
+  package "application" as ApplicationLayer {
+    component "Use Cases\ncommands and queries" as UseCases
+    interface "PermissionQueryPort" as PermissionQueryPort
+    interface "WorkspaceQueryPort" as WorkspaceQueryPort
+    interface "Repository and transaction ports" as RepositoryPorts
+    interface "EventPublisherPort" as EventPublisherPort
+    interface "PermissionCache" as PermissionCache
+  }
+
+  package "domain" as DomainLayer {
+    component "Workspace Model\npermissions, channels, invites,\nusers, servers and events" as Domain
+  }
+
+  package "infrastructure" as InfrastructureLayer {
+    component "JPA Adapters" as JpaAdapters
+    component "Permission Proxy\nand DB Evaluator" as PermissionProxy
+    component "PermissionQueryPortAdapter" as PermissionQueryAdapter
+    component "WorkspaceQueryAdapter" as WorkspaceQueryAdapter
+    component "RedisPermissionCache" as RedisCache
+    component "SpringEventBridge\nand Rabbit Adapters" as EventAdapters
+    component "Rabbit Listeners\nACL and audit" as EventListeners
+  }
+}
+
+component "Messaging module\nRealtimeBroadcastPort provider" as Messaging
+component "Engagement module\nevent producer boundary" as Engagement
+queue "RabbitMQ\ncollab.events.exchange" as Rabbit
+database "Redis\npermission cache and messaging pub/sub" as Redis
+database "MySQL\nworkspace_iam" as WorkspaceDb
+
+Api --> UseCases : REST calls
+UseCases --> Domain : apply domain rules
+UseCases --> RepositoryPorts : depend on abstractions
+UseCases --> EventPublisherPort : publish domain events
+
+JpaAdapters ..> RepositoryPorts : implements persistence ports
+JpaAdapters --> WorkspaceDb : JPA and SQL
+PermissionProxy --> PermissionCache : lookup and populate
+PermissionProxy ..> RepositoryPorts : DB evaluator reads channel and role data
+PermissionQueryAdapter ..|> PermissionQueryPort
+PermissionQueryAdapter --> PermissionProxy : delegates permission checks
+WorkspaceQueryAdapter ..|> WorkspaceQueryPort
+WorkspaceQueryAdapter --> RepositoryPorts : reads workspace data
+RedisCache ..|> PermissionCache
+RedisCache --> Redis : TTL cache and SCAN invalidation
+
+EventAdapters ..|> EventPublisherPort
+EventAdapters --> Rabbit : publish workspace.acl.updated after commit
+Rabbit --> EventListeners : ACL and chat.member.moderated events
+EventListeners --> PermissionCache : invalidate permission cache
+EventListeners --> Messaging : RealtimeBroadcastPort
+Messaging --> Redis : realtime pub/sub
+Engagement --> Rabbit : chat.member.moderated event contract
+
+Messaging ..> PermissionQueryPort : available cross-module query contract
+Engagement ..> WorkspaceQueryPort : available cross-module query contract
+
+note bottom of Engagement
+  The current source defines the public workspace query ports
+  and the moderation event contract. Direct consumers or the
+  engagement publisher are not present in the inspected code.
+end note
+
+@enduml

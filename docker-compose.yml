@@ -132,6 +132,21 @@ services:
       - app-1
       - app-2
 
+  # ==========================================================
+  # 7. Workspace Frontend (Static React/Vite build)
+  #    Entry Point: http://localhost:5173
+  # ==========================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: collab-frontend
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+    depends_on:
+      - nginx
+
 volumes:
   mysql_data:
   shared_uploads:

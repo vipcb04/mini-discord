@@ -33,11 +33,11 @@ public class MessageEntity { ... }
 ## 3. Chạy Hạ tầng & Hệ thống Đa Node (Docker Compose)
 
 ```bash
-# 1. Chạy toàn bộ hạ tầng + 2 App Instances sau Nginx
+# 1. Chạy hạ tầng, 2 backend instances, Nginx và frontend
 docker compose up -d --build
 
-# 2. Kiểm tra Nginx điều phối tải qua app-1 và app-2
-curl http://localhost:8080/api/health
+# 2. Kiểm tra frontend và backend
+# Frontend: http://localhost:5173
 curl http://localhost:8080/api/health
 
 # 3. Demo Failover khi bảo vệ: tắt nóng app-1
@@ -46,6 +46,7 @@ curl http://localhost:8080/api/health
 ```
 
 - **Entry Point (Nginx):** `http://localhost:8080`
+- **Workspace Frontend:** `http://localhost:5173` (Nginx frontend proxy API và WebSocket sang backend)
 - **Swagger UI:** `http://localhost:8080/swagger-ui/index.html`
 - **RabbitMQ Management:** `http://localhost:15672` (`guest` / `guest`)
 - **Mailpit Inbox (xem Email Offline `@mention`):** `http://localhost:8025`
@@ -55,3 +56,53 @@ curl http://localhost:8080/api/health
 ```bash
 mvn test
 ```
+
+## 5. Workspace demo (Bước 2)
+
+Chạy các dịch vụ cần thiết, sau đó khởi động một app local với cả hai profile `local` và `demo`:
+
+```bash
+docker compose up -d mysql redis rabbitmq
+./mvnw spring-boot:run -Dspring-boot.run.profiles=local,demo
+```
+
+Flyway tự tạo schema. `DemoDataSeeder` tạo hoặc cập nhật dữ liệu khi app khởi động; log `serverId` để dùng ở các bước sau. Ba tài khoản demo đều có mật khẩu `demo`:
+
+| Email | Vai trò trong server Demo |
+| :--- | :--- |
+| `tv1@demo.com` | Owner, ADMIN |
+| `tv2@demo.com` | MEMBER |
+| `tv3@demo.com` | MEMBER |
+
+### Kịch bản demo Bước 2
+
+1. Đăng nhập qua `POST /api/auth/login` bằng `tv1@demo.com` và lưu `accessToken`.
+2. Dùng token gọi `GET /api/servers/{serverId}/tree`; ADMIN thấy cả `Public` và `Staff`.
+3. Đăng nhập bằng `tv2@demo.com`, gọi cùng endpoint với token MEMBER. MEMBER thấy hai kênh Public (`#general`, `#announcements`) nhưng không thấy category Staff, bao gồm `#dev-updates` và `#staff-chat`.
+4. Gọi `GET /api/demo/permission-benchmark` với Bearer token. Endpoint chỉ tồn tại khi bật profile `demo`; phản hồi gồm 1000 lần kiểm tra, `averageMicros`, `p95Micros` và `cacheHitRatio` (tỷ lệ từ 0 đến 1) để đưa vào slide.
+
+Ví dụ đăng nhập và gọi benchmark:
+
+```bash
+curl -X POST http://localhost:8080/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"tv2@demo.com","password":"demo"}'
+curl http://localhost:8080/api/demo/permission-benchmark \
+  -H "Authorization: Bearer <accessToken>"
+```
+
+Các tài khoản/mật khẩu này chỉ dành cho môi trường demo local; không bật profile `demo` trong production.
+
+## Frontend workspace (React + Vite)
+
+Frontend nằm riêng trong `frontend/` để dùng chung repository mà không ảnh hưởng Maven:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Mở URL Vite hiển thị trong terminal (thường là `http://localhost:5173`). Vite proxy `/api` và `/ws` tới backend tại `localhost:8080`; chạy backend với profile `local` trước khi đăng nhập. Giao diện có đăng nhập/đăng ký, server/mã mời, cây kênh và chỉnh quyền ACL theo role. Mở quyền channel cần ADMIN; event cập nhật ACL nhận qua STOMP `/ws`.
+
+Build kiểm tra TypeScript và tạo bundle production bằng `npm run build`.

@@ -1,0 +1,37 @@
+@startuml
+title Builder - InviteCode
+skinparam classAttributeIconSize 0
+
+class InviteCode <<Product>> {
+  +code()
+  +serverId()
+  +createdBy()
+  +expiresAt()
+  +maxUses()
+  +isUsable(now)
+  +consume(now)
+}
+
+class InviteCodeBuilder <<Builder>> {
+  +forServer(serverId)
+  +createdBy(userId)
+  +expiresAt(instant)
+  +maxUses(count)
+  +withCode(code)
+  +build()
+}
+
+class InviteCodeDirector <<Director>> {
+  +oneDayTenUses()
+  +permanent()
+}
+
+interface CodeGenerator <<Port>> {
+  +generate()
+}
+
+InviteCodeDirector --> InviteCodeBuilder : preset configuration
+InviteCodeBuilder ..> InviteCode : builds
+InviteCodeBuilder --> CodeGenerator : generates code when absent
+
+@enduml
