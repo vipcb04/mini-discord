@@ -64,49 +64,58 @@ function DecoratedContent({
 }) {
   const [revealed, setRevealed] = useState<Record<number, boolean>>({});
   const images = useMemo(() => extractImageUrls(text), [text]);
-  const tokens = text.split(/(\[\[SPOILER:.*?\]\]|\[\[MENTION:\d+\]\])/g);
+  const cleanedText = useMemo(() => {
+    if (images.length === 0) return text;
+    return text
+      .replace(/^📎 [^\n]+\n(?=\/uploads\/[^\s\]]+\.(?:png|jpe?g|gif|webp))/gim, "")
+      .replace(new RegExp(UPLOAD_URL_REGEX.source, "gi"), "")
+      .trim();
+  }, [text, images]);
+  const tokens = cleanedText ? cleanedText.split(/(\[\[SPOILER:.*?\]\]|\[\[MENTION:\d+\]\])/g) : [];
 
   return (
     <div>
-      <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.375rem] text-[#dbdee1]">
-        {tokens.map((part, idx) => {
-          if (part.startsWith("[[SPOILER:") && part.endsWith("]]")) {
-            const secret = part.slice(10, -2);
-            const isShown = !!revealed[idx];
-            return (
-              <button
-                className={`mx-0.5 rounded px-1.5 py-0.5 text-sm transition ${
-                  isShown
-                    ? "bg-[#43464d] text-[#f2f3f5]"
-                    : "bg-[#1e1f22] text-transparent hover:bg-[#232428]"
-                }`}
-                key={idx}
-                onClick={() => setRevealed((prev) => ({ ...prev, [idx]: !prev[idx] }))}
-                title={isShown ? "Ẩn spoiler" : "Bấm để xem spoiler"}
-                type="button"
-              >
-                {secret}
-              </button>
-            );
-          }
-          if (part.startsWith("[[MENTION:") && part.endsWith("]]")) {
-            const uid = part.slice(10, -2);
-            const name = membersById[uid]?.displayName ?? `User #${uid}`;
-            return (
-              <span
-                className="mx-0.5 rounded bg-[#5865f2]/30 px-1 py-0.5 font-medium text-[#c9cdfb] hover:bg-[#5865f2] hover:text-white"
-                key={idx}
-              >
-                @{name}
-              </span>
-            );
-          }
-          return <span key={idx}>{part}</span>;
-        })}
-      </p>
+      {tokens.length > 0 && (
+        <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.375rem] text-[#dbdee1]">
+          {tokens.map((part, idx) => {
+            if (part.startsWith("[[SPOILER:") && part.endsWith("]]")) {
+              const secret = part.slice(10, -2);
+              const isShown = !!revealed[idx];
+              return (
+                <button
+                  className={`mx-0.5 rounded px-1.5 py-0.5 text-sm transition ${
+                    isShown
+                      ? "bg-[#43464d] text-[#f2f3f5]"
+                      : "bg-[#1e1f22] text-transparent hover:bg-[#232428]"
+                  }`}
+                  key={idx}
+                  onClick={() => setRevealed((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                  title={isShown ? "Ẩn spoiler" : "Bấm để xem spoiler"}
+                  type="button"
+                >
+                  {secret}
+                </button>
+              );
+            }
+            if (part.startsWith("[[MENTION:") && part.endsWith("]]")) {
+              const uid = part.slice(10, -2);
+              const name = membersById[uid]?.displayName ?? `User #${uid}`;
+              return (
+                <span
+                  className="mx-0.5 rounded bg-[#5865f2]/30 px-1 py-0.5 font-medium text-[#c9cdfb] hover:bg-[#5865f2] hover:text-white"
+                  key={idx}
+                >
+                  @{name}
+                </span>
+              );
+            }
+            return <span key={idx}>{part}</span>;
+          })}
+        </p>
+      )}
 
       {images.length > 0 && (
-        <div className="mt-2 flex flex-wrap gap-2">
+        <div className={`${tokens.length > 0 ? "mt-2" : "mt-1"} flex flex-wrap gap-2`}>
           {images.map((url) => (
             <button
               className="group/img relative overflow-hidden rounded-lg border border-white/10 bg-[#1e1f22]"
