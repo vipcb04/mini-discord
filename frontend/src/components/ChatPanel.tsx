@@ -278,7 +278,7 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
             {messages.map((msg) => (
               <MessageRow
                 channelId={channel.id}
-                currentUserId={user?.id ?? ""}
+                currentUserId={user?.userId ?? ""}
                 key={msg.id}
                 message={msg}
               />
