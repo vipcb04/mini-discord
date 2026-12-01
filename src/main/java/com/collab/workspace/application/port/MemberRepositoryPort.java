@@ -17,4 +17,12 @@ public interface MemberRepositoryPort {
     List<MemberRolePermission> findRolePermissions(Long serverId, Long userId);
 
     List<Long> findMemberIdsByRole(Long serverId, Long roleId);
+
+    default List<Long> findServerIdsByMemberId(Long userId) {
+        throw new UnsupportedOperationException("Member server listing is not implemented");
+    }
+
+    default List<Long> findMemberIdsByServerId(Long serverId) {
+        throw new UnsupportedOperationException("Server member listing is not implemented");
+    }
 }

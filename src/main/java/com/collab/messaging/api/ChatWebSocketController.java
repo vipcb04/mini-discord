@@ -30,6 +30,7 @@ public class ChatWebSocketController {
             return;
         }
         Long userId = Long.parseLong(principal.getName());
-        commandService.sendOrExecuteCommand(channelId, userId, request.content());
+        commandService.sendOrExecuteCommand(
+                channelId, userId, request.content(), request.attachmentIds());
     }
 }

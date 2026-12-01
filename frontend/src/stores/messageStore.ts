@@ -5,6 +5,7 @@ import type {
   ApiEnvelope,
   ChatMessageDto,
   CursorPageResponse,
+  IntegrationCard,
   ReactionDto,
   RealtimePacket,
   SendMessageResponse,
@@ -20,9 +21,10 @@ interface MessageState {
   sending: boolean;
   error: string | null;
   systemNotice: string | null;
+  integrationCards: IntegrationCard[];
   loadHistory: (channelId: string) => Promise<void>;
   loadOlder: () => Promise<void>;
-  sendMessage: (channelId: string, content: string) => Promise<void>;
+  sendMessage: (channelId: string, content: string, attachmentIds?: string[]) => Promise<void>;
   editMessage: (channelId: string, messageId: string, content: string) => Promise<void>;
   deleteMessage: (channelId: string, messageId: string) => Promise<void>;
   toggleReaction: (channelId: string, messageId: string, emoji: string) => Promise<void>;
@@ -48,6 +50,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
   sending: false,
   error: null,
   systemNotice: null,
+  integrationCards: [],
 
   loadHistory: async (channelId) => {
     set({
@@ -58,6 +61,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
       loading: true,
       error: null,
       systemNotice: null,
+      integrationCards: [],
     });
     try {
       const res = await http.get<ApiEnvelope<CursorPageResponse>>(`/channels/${channelId}/messages`);
@@ -97,11 +101,12 @@ export const useMessageStore = create<MessageState>((set, get) => ({
     }
   },
 
-  sendMessage: async (channelId, content) => {
+  sendMessage: async (channelId, content, attachmentIds = []) => {
     set({ sending: true, error: null, systemNotice: null });
     try {
       const res = await http.post<ApiEnvelope<SendMessageResponse>>(`/channels/${channelId}/messages`, {
         content,
+        attachmentIds,
       });
       const data = res.data.data;
       if (data.isCommand) {
@@ -214,6 +219,20 @@ export const useMessageStore = create<MessageState>((set, get) => ({
         if (notice) {
           set({ systemNotice: notice });
         }
+        break;
+      }
+      case "WEBHOOK_EMBED": {
+        const card: IntegrationCard = {
+          id: `${packet.channelId}-${Date.now()}-${Math.random()}`,
+          channelId: packet.channelId,
+          author: String(payload.author ?? "Integration"),
+          title: String(payload.title ?? "External event"),
+          description: String(payload.description ?? ""),
+          color: String(payload.color ?? "#5865F2"),
+        };
+        set((state) => ({
+          integrationCards: [...state.integrationCards, card].slice(-50),
+        }));
         break;
       }
       default:

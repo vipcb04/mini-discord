@@ -1,5 +1,6 @@
 package com.collab.messaging.api;
 
+import com.collab.engagement.application.port.FileAttachmentPort;
 import com.collab.messaging.application.MessageCommandService;
 import com.collab.messaging.application.MessageQueryService;
 import com.collab.messaging.domain.Message;
@@ -11,6 +12,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * REST Controller for Messaging Core (CQRS Command + Query endpoints).
@@ -22,10 +25,15 @@ public class MessageController {
 
     private final MessageCommandService commandService;
     private final MessageQueryService queryService;
+    private final FileAttachmentPort fileAttachmentPort;
 
-    public MessageController(MessageCommandService commandService, MessageQueryService queryService) {
+    public MessageController(
+            MessageCommandService commandService,
+            MessageQueryService queryService,
+            FileAttachmentPort fileAttachmentPort) {
         this.commandService = commandService;
         this.queryService = queryService;
+        this.fileAttachmentPort = fileAttachmentPort;
     }
 
     @GetMapping
@@ -37,7 +45,20 @@ public class MessageController {
     ) {
         Long userId = requireUserId(principal);
         MessageQueryService.CursorMessagePage page = queryService.getChannelHistory(channelId, userId, beforeId, limit);
-        return ApiResponse.ok(MessageDtos.CursorPageResponse.from(page));
+        List<Long> fileIds = page.messages().stream()
+                .flatMap(message -> message.attachmentIds().stream())
+                .distinct()
+                .toList();
+        Map<Long, FileAttachmentPort.AttachmentMeta> metadata = fileAttachmentPort.validateAttachments(fileIds).stream()
+                .collect(Collectors.toMap(FileAttachmentPort.AttachmentMeta::fileId, meta -> meta));
+        Map<Long, List<FileAttachmentPort.AttachmentMeta>> attachmentsByMessage = page.messages().stream()
+                .collect(Collectors.toMap(
+                        Message::id,
+                        message -> message.attachmentIds().stream()
+                                .map(metadata::get)
+                                .filter(java.util.Objects::nonNull)
+                                .toList()));
+        return ApiResponse.ok(MessageDtos.CursorPageResponse.from(page, attachmentsByMessage));
     }
 
     @PostMapping
@@ -49,11 +70,16 @@ public class MessageController {
     ) {
         Long userId = requireUserId(principal);
         MessageCommandService.SendOutcome outcome =
-                commandService.sendOrExecuteCommand(channelId, userId, request.content());
+                commandService.sendOrExecuteCommand(channelId, userId, request.content(), request.attachmentIds());
         if (outcome.isCommand()) {
             return ApiResponse.ok(outcome.commandNotice(), new MessageDtos.SendMessageResponse(true, null, outcome.commandNotice()));
         }
-        return ApiResponse.ok(new MessageDtos.SendMessageResponse(false, MessageDtos.MessageResponse.from(outcome.message()), null));
+        return ApiResponse.ok(new MessageDtos.SendMessageResponse(
+                false,
+                MessageDtos.MessageResponse.from(
+                        outcome.message(),
+                        fileAttachmentPort.validateAttachments(outcome.message().attachmentIds())),
+                null));
     }
 
     @PatchMapping("/{messageId}")
@@ -65,7 +91,8 @@ public class MessageController {
     ) {
         Long userId = requireUserId(principal);
         Message updated = commandService.editMessage(channelId, messageId, userId, request.content());
-        return ApiResponse.ok(MessageDtos.MessageResponse.from(updated));
+        return ApiResponse.ok(MessageDtos.MessageResponse.from(
+                updated, fileAttachmentPort.validateAttachments(updated.attachmentIds())));
     }
 
     @DeleteMapping("/{messageId}")

@@ -1,6 +1,7 @@
 package com.collab.messaging.infrastructure.persistence;
 
 import com.collab.messaging.application.port.MessageRepositoryPort;
+import com.collab.messaging.application.port.MessageSearchQueryPort;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import jakarta.persistence.TypedQuery;
@@ -17,7 +18,7 @@ import java.util.stream.Collectors;
  * Strictly uses Snowflake ID Cursor Pagination via EntityManager.setMaxResults (ZERO OFFSET, ZERO Spring Pageable).
  */
 @Repository
-public class MessageRepositoryAdapter implements MessageRepositoryPort {
+public class MessageRepositoryAdapter implements MessageRepositoryPort, MessageSearchQueryPort {
 
     @PersistenceContext
     private EntityManager entityManager;
@@ -68,6 +69,9 @@ public class MessageRepositoryAdapter implements MessageRepositoryPort {
 
     @Override
     public void deleteById(Long messageId) {
+        entityManager.createQuery("DELETE FROM MessageAttachmentEntity a WHERE a.messageId = :messageId")
+                .setParameter("messageId", messageId)
+                .executeUpdate();
         entityManager.createQuery("DELETE FROM MessageReactionEntity r WHERE r.messageId = :messageId")
                 .setParameter("messageId", messageId)
                 .executeUpdate();
@@ -89,6 +93,9 @@ public class MessageRepositoryAdapter implements MessageRepositoryPort {
         if (idsToDelete.isEmpty()) {
             return 0;
         }
+        entityManager.createQuery("DELETE FROM MessageAttachmentEntity a WHERE a.messageId IN :ids")
+                .setParameter("ids", idsToDelete)
+                .executeUpdate();
         entityManager.createQuery("DELETE FROM MessageReactionEntity r WHERE r.messageId IN :ids")
                 .setParameter("ids", idsToDelete)
                 .executeUpdate();
@@ -139,6 +146,78 @@ public class MessageRepositoryAdapter implements MessageRepositoryPort {
         return rows.stream()
                 .map(r -> new StoredReaction(r.getMessageId(), r.getUserId(), r.getEmoji()))
                 .collect(Collectors.groupingBy(StoredReaction::messageId));
+    }
+
+    @Override
+    public void attachFiles(Long messageId, List<Long> fileIds) {
+        if (fileIds == null || fileIds.isEmpty()) return;
+        List<Long> existing = entityManager.createQuery(
+                        "SELECT a.fileId FROM MessageAttachmentEntity a WHERE a.messageId = :messageId AND a.fileId IN :fileIds",
+                        Long.class)
+                .setParameter("messageId", messageId)
+                .setParameter("fileIds", fileIds)
+                .getResultList();
+        for (Long fileId : fileIds) {
+            if (!existing.contains(fileId)) {
+                entityManager.persist(MessageAttachmentEntity.builder()
+                        .messageId(messageId)
+                        .fileId(fileId)
+                        .build());
+            }
+        }
+    }
+
+    @Override
+    public Map<Long, List<Long>> findFileIdsByMessageIds(List<Long> messageIds) {
+        if (messageIds == null || messageIds.isEmpty()) return Map.of();
+        return entityManager.createQuery(
+                        "SELECT a FROM MessageAttachmentEntity a WHERE a.messageId IN :ids ORDER BY a.id",
+                        MessageAttachmentEntity.class)
+                .setParameter("ids", messageIds)
+                .getResultList()
+                .stream()
+                .collect(Collectors.groupingBy(
+                        MessageAttachmentEntity::getMessageId,
+                        Collectors.mapping(MessageAttachmentEntity::getFileId, Collectors.toList())));
+    }
+
+    @Override
+    public List<MessageSearchQueryPort.SearchResult> search(
+            String keyword,
+            Long senderId,
+            Long channelId,
+            boolean withAttachment,
+            int limit) {
+        StringBuilder sql = new StringBuilder("""
+                SELECT m.id, m.channel_id, m.sender_id, m.content, m.created_at,
+                       EXISTS (SELECT 1 FROM messaging_core.message_attachments a WHERE a.message_id = m.id) AS has_attachment
+                FROM messaging_core.messages m
+                WHERE MATCH(m.content) AGAINST (:keyword IN NATURAL LANGUAGE MODE)
+                """);
+        if (senderId != null) sql.append(" AND m.sender_id = :senderId");
+        if (channelId != null) sql.append(" AND m.channel_id = :channelId");
+        if (withAttachment) {
+            sql.append(" AND EXISTS (SELECT 1 FROM messaging_core.message_attachments a WHERE a.message_id = m.id)");
+        }
+        sql.append(" ORDER BY m.id DESC LIMIT :limit");
+
+        var query = entityManager.createNativeQuery(sql.toString())
+                .setParameter("keyword", keyword.trim())
+                .setParameter("limit", Math.min(Math.max(limit, 1), 100));
+        if (senderId != null) query.setParameter("senderId", senderId);
+        if (channelId != null) query.setParameter("channelId", channelId);
+
+        @SuppressWarnings("unchecked")
+        List<Object[]> rows = query.getResultList();
+        return rows.stream()
+                .map(row -> new MessageSearchQueryPort.SearchResult(
+                        ((Number) row[0]).longValue(),
+                        ((Number) row[1]).longValue(),
+                        ((Number) row[2]).longValue(),
+                        (String) row[3],
+                        ((java.sql.Timestamp) row[4]).toInstant(),
+                        Boolean.TRUE.equals(row[5]) || "1".equals(String.valueOf(row[5]))))
+                .toList();
     }
 
     private StoredMessage toStored(MessageEntity entity) {

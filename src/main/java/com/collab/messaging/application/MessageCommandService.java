@@ -1,5 +1,6 @@
 package com.collab.messaging.application;
 
+import com.collab.engagement.application.port.FileAttachmentPort;
 import com.collab.messaging.application.port.MessageRepositoryPort;
 import com.collab.messaging.application.port.MessagingEventPublisherPort;
 import com.collab.messaging.application.port.ModerationStatePort;
@@ -41,6 +42,7 @@ public class MessageCommandService {
     private static final Set<String> ALLOWED_REACTIONS = Set.of("👍", "❤️");
 
     private final MessageRepositoryPort messageRepository;
+    private final FileAttachmentPort fileAttachmentPort;
     private final ModerationStatePort moderationState;
     private final RealtimeBroadcastPort realtimeBroadcast;
     private final MessagingEventPublisherPort eventPublisher;
@@ -52,6 +54,7 @@ public class MessageCommandService {
 
     public MessageCommandService(
             MessageRepositoryPort messageRepository,
+            FileAttachmentPort fileAttachmentPort,
             ModerationStatePort moderationState,
             RealtimeBroadcastPort realtimeBroadcast,
             MessagingEventPublisherPort eventPublisher,
@@ -61,6 +64,7 @@ public class MessageCommandService {
             @Value("${messaging.automod.banned-words:spam-link,badword1,badword2}") List<String> bannedWords
     ) {
         this.messageRepository = messageRepository;
+        this.fileAttachmentPort = fileAttachmentPort;
         this.moderationState = moderationState;
         this.realtimeBroadcast = realtimeBroadcast;
         this.eventPublisher = eventPublisher;
@@ -73,12 +77,31 @@ public class MessageCommandService {
 
     @Transactional
     public SendOutcome sendOrExecuteCommand(Long channelId, Long userId, String rawContent) {
+        return sendOrExecuteCommand(channelId, userId, rawContent, List.of());
+    }
+
+    @Transactional
+    public SendOutcome sendOrExecuteCommand(
+            Long channelId,
+            Long userId,
+            String rawContent,
+            List<Long> requestedAttachmentIds) {
+        rawContent = rawContent == null ? "" : rawContent;
+        List<Long> attachmentIds = requestedAttachmentIds == null
+                ? List.of()
+                : requestedAttachmentIds.stream().distinct().toList();
+        if ((rawContent == null || rawContent.isBlank()) && attachmentIds.isEmpty()) {
+            throw new MessagingDomainException("EMPTY_MESSAGE", "Tin nhắn cần có nội dung hoặc tệp đính kèm.");
+        }
         WorkspaceQueryPort.ChannelMetadata channelInfo = workspaceQuery.getChannelInfo(channelId);
         Long serverId = channelInfo != null ? channelInfo.serverId() : 1L;
         int defaultSlowmode = channelInfo != null ? channelInfo.slowmodeSeconds() : 0;
 
         // 1. Slash Command path (GoF Command Pattern)
         if (commandInvoker.isSlashCommand(rawContent)) {
+            if (!attachmentIds.isEmpty()) {
+                throw new MessagingDomainException("COMMAND_ATTACHMENT", "Không thể đính kèm tệp vào slash command.");
+            }
             SlashCommand.CommandResult cmdResult = commandInvoker.dispatch(serverId, userId, channelId, rawContent);
             if (!cmdResult.success()) {
                 throw new MessagingDomainException("COMMAND_FAILED", cmdResult.message());
@@ -104,9 +127,17 @@ public class MessageCommandService {
             return SendOutcome.command(cmdResult.message());
         }
 
+        List<FileAttachmentPort.AttachmentMeta> attachments =
+                fileAttachmentPort.validateOwnedAttachments(userId, attachmentIds);
+        if (attachments.size() != attachmentIds.size()) {
+            throw new MessagingDomainException("ATTACHMENT_NOT_FOUND", "Một hoặc nhiều tệp đính kèm không hợp lệ.");
+        }
+
         // 2. Normal message path: GoF Chain of Responsibility (Moderation Pipeline)
+        String messageContent = rawContent == null ? "" : rawContent.trim();
         ModerationHandler chain = buildModerationChain(defaultSlowmode);
-        ModerationHandler.MessageContext context = new ModerationHandler.MessageContext(serverId, userId, channelId, rawContent);
+        ModerationHandler.MessageContext context =
+                new ModerationHandler.MessageContext(serverId, userId, channelId, messageContent);
         ModerationHandler.ModerationResult moderation = chain.handle(context);
         if (!moderation.allowed()) {
             throw new MessagingDomainException(moderation.code(), moderation.reason());
@@ -116,22 +147,23 @@ public class MessageCommandService {
         long messageId = snowflakeIdGenerator.nextId();
         Instant now = Instant.now();
         MessageRepositoryPort.StoredMessage saved = messageRepository.save(
-                new MessageRepositoryPort.StoredMessage(messageId, channelId, userId, rawContent.trim(), false, now, now)
+                new MessageRepositoryPort.StoredMessage(messageId, channelId, userId, messageContent, false, now, now)
         );
+        messageRepository.attachFiles(messageId, attachmentIds);
 
         // 4. Decorate content (GoF Decorator Pattern)
         String rendered = MessageDecoratorPipeline.render(saved.content(), saved.edited());
         Message message = new Message(
                 saved.id(), saved.channelId(), saved.senderId(),
                 saved.content(), rendered, saved.edited(),
-                saved.createdAt(), saved.updatedAt(), List.of()
+                saved.createdAt(), saved.updatedAt(), List.of(), attachmentIds
         );
 
         // 5. Broadcast across all nodes via Redis Pub/Sub Backplane
         realtimeBroadcast.broadcastToChannel(channelId, new RealtimeBroadcastPort.RealtimePacket(
                 "MESSAGE_CREATED",
                 channelId,
-                toBroadcastMap(message)
+                toBroadcastMap(message, attachments)
         ));
 
         // 6. Publish Async Domain Events to RabbitMQ (AFTER_COMMIT)
@@ -187,13 +219,15 @@ public class MessageCommandService {
         Message message = new Message(
                 updated.id(), updated.channelId(), updated.senderId(),
                 updated.content(), MessageDecoratorPipeline.render(updated.content(), true),
-                true, updated.createdAt(), updated.updatedAt(), reactions
+                true, updated.createdAt(), updated.updatedAt(), reactions,
+                messageRepository.findFileIdsByMessageIds(List.of(messageId))
+                        .getOrDefault(messageId, List.of())
         );
 
         realtimeBroadcast.broadcastToChannel(channelId, new RealtimeBroadcastPort.RealtimePacket(
                 "MESSAGE_UPDATED",
                 channelId,
-                toBroadcastMap(message)
+                toBroadcastMap(message, attachmentMetadata(message.id()))
         ));
         return message;
     }
@@ -327,7 +361,15 @@ public class MessageCommandService {
                 .toList();
     }
 
-    private Map<String, Object> toBroadcastMap(Message message) {
+    private List<FileAttachmentPort.AttachmentMeta> attachmentMetadata(Long messageId) {
+        List<Long> ids = messageRepository.findFileIdsByMessageIds(List.of(messageId))
+                .getOrDefault(messageId, List.of());
+        return fileAttachmentPort.validateAttachments(ids);
+    }
+
+    private Map<String, Object> toBroadcastMap(
+            Message message,
+            List<FileAttachmentPort.AttachmentMeta> attachments) {
         return Map.of(
                 "id", message.id().toString(),
                 "channelId", message.channelId().toString(),
@@ -339,6 +381,13 @@ public class MessageCommandService {
                 "updatedAt", message.updatedAt().toString(),
                 "reactions", message.reactions().stream()
                         .map(r -> Map.of("emoji", r.emoji(), "count", r.count()))
+                        .toList(),
+                "attachments", attachments.stream()
+                        .map(file -> Map.of(
+                                "fileId", file.fileId().toString(),
+                                "fileName", file.fileName(),
+                                "contentType", file.contentType(),
+                                "publicUrl", file.publicUrl()))
                         .toList()
         );
     }

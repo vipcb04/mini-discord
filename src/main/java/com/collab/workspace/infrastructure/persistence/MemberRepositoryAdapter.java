@@ -60,4 +60,18 @@ public class MemberRepositoryAdapter implements MemberRepositoryPort {
     public List<Long> findMemberIdsByRole(Long serverId, Long roleId) {
         return memberRoles.findUserIdsByServerIdAndRoleId(serverId, roleId);
     }
+
+    @Override
+    public List<Long> findServerIdsByMemberId(Long userId) {
+        return members.findAllByIdUserId(userId).stream()
+                .map(member -> member.getId().getServerId())
+                .toList();
+    }
+
+    @Override
+    public List<Long> findMemberIdsByServerId(Long serverId) {
+        return members.findAllByIdServerId(serverId).stream()
+                .map(member -> member.getId().getUserId())
+                .toList();
+    }
 }

@@ -1,0 +1,32 @@
+@startuml
+title Member 3 - Search Specification Pattern
+left to right direction
+skinparam classAttributeIconSize 0
+
+class SearchController
+class MessageSearchService
+class MessageSearchSpecification <<Specification>> {
+  -keyword: String
+  -senderId: Long
+  -channelId: Long
+  -withAttachment: boolean
+  +matches(message)
+}
+interface MessageSearchQueryPort <<Messaging Public Port>> {
+  +search(keyword, senderId, channelId, withAttachment, limit)
+}
+class MessageRepositoryAdapter <<MySQL Adapter>>
+class MessageSearchResult
+
+SearchController --> MessageSearchService : validates permission
+SearchController ..> MessageSearchSpecification : builds filters
+MessageSearchService --> MessageSearchQueryPort : delegates FULLTEXT query
+MessageSearchService --> MessageSearchSpecification : applies matching rules
+MessageRepositoryAdapter ..|> MessageSearchQueryPort
+MessageRepositoryAdapter --> MessageSearchResult
+
+note bottom of MessageSearchSpecification
+  Filters compose as keyword + optional sender +
+  channel + has-attachment conditions.
+end note
+@enduml

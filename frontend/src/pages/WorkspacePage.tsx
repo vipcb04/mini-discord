@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ChannelSidebar } from "../components/ChannelSidebar";
 import { ChatPanel } from "../components/ChatPanel";
 import { Dialog } from "../components/Dialog";
+import { EngagementPanel } from "../components/EngagementPanel";
 import { PermissionDialog } from "../components/PermissionDialog";
 import { ProfileDialog } from "../components/ProfileDialog";
 import { ServerRail } from "../components/ServerRail";
@@ -11,6 +12,7 @@ import { errorMessage, http } from "../lib/api/http";
 import { useAuthStore } from "../stores/authStore";
 import { useChannelTreeStore } from "../stores/channelTreeStore";
 import { useServerStore } from "../stores/serverStore";
+import { useEngagementStore } from "../stores/engagementStore";
 import type {
   ChannelNodeDto,
   ChannelType,
@@ -300,6 +302,8 @@ export function WorkspacePage() {
   const navigate = useNavigate();
   const token = useAuthStore((state) => state.token);
   const user = useAuthStore((state) => state.user);
+  const unreadCounts = useEngagementStore((state) => state.unreadChannels);
+  const serverMentionCounts = useEngagementStore((state) => state.serverMentions);
   const logout = useAuthStore((state) => state.logout);
   const servers = useServerStore((state) => state.servers);
   const serverLoading = useServerStore((state) => state.loading);
@@ -370,6 +374,7 @@ export function WorkspacePage() {
       <ServerRail
         error={serverError}
         loading={serverLoading}
+        mentionCounts={serverMentionCounts}
         onCreate={() => setDialog("create-server")}
         onJoin={() => setDialog("join-server")}
         onReload={() => void fetchServers().catch(() => undefined)}
@@ -386,6 +391,7 @@ export function WorkspacePage() {
         onReload={() => void refreshTree().catch(() => undefined)}
         onSelectChannel={(channel) => setSelectedChannelId(channel.id)}
         selectedChannelId={selectedChannelId}
+        unreadCounts={unreadCounts}
         server={currentServer}
       />
 
@@ -432,8 +438,8 @@ export function WorkspacePage() {
           </div>
         </header>
 
-        {activeChannel && !treeError ? (
-          <ChatPanel channel={activeChannel} />
+        {activeChannel && selectedServerId && !treeError ? (
+          <ChatPanel channel={activeChannel} serverId={selectedServerId} />
         ) : (
           <div className="flex flex-1 items-center justify-center p-8">
             {treeError ? (
@@ -456,6 +462,14 @@ export function WorkspacePage() {
           </div>
         )}
       </section>
+
+      {user && token && (
+        <EngagementPanel
+          serverId={selectedServerId}
+          token={token}
+          userId={user.userId}
+        />
+      )}
 
       {dialog === "create-server" && <CreateServerDialog onClose={() => setDialog(null)} />}
       {dialog === "join-server" && <JoinServerDialog onClose={() => setDialog(null)} />}

@@ -1,6 +1,6 @@
 # Mini Discord — Real-time Team Collaboration Platform
 
-Đồ án Kiến trúc Phần mềm  áp dụng **Clean Modular Monolith (Multi-instance)**, **Broker Pub/Sub (Redis)**, **Event-Driven Architecture (RabbitMQ)**, **CQRS (Snowflake Cursor)** và **10 GoF Design Patterns**.
+Đồ án Kiến trúc Phần mềm (Năm 4) áp dụng **Clean Modular Monolith (Multi-instance)**, **Broker Pub/Sub (Redis)**, **Event-Driven Architecture (RabbitMQ)**, **CQRS (Snowflake Cursor)** và **10 GoF Design Patterns**.
 
 ## 1. Quy tắc Chống Conflict cho 3 Thành viên
 
@@ -33,11 +33,11 @@ public class MessageEntity { ... }
 ## 3. Chạy Hạ tầng & Hệ thống Đa Node (Docker Compose)
 
 ```bash
-# 1. Chạy hạ tầng, 2 backend instances, Nginx và frontend
+# 1. Chạy toàn bộ hạ tầng + 2 App Instances sau Nginx
 docker compose up -d --build
 
-# 2. Kiểm tra frontend và backend
-# Frontend: http://localhost:5173
+# 2. Kiểm tra Nginx điều phối tải qua app-1 và app-2
+curl http://localhost:8080/api/health
 curl http://localhost:8080/api/health
 
 # 3. Demo Failover khi bảo vệ: tắt nóng app-1
@@ -46,7 +46,6 @@ curl http://localhost:8080/api/health
 ```
 
 - **Entry Point (Nginx):** `http://localhost:8080`
-- **Workspace Frontend:** `http://localhost:5173` (Nginx frontend proxy API và WebSocket sang backend)
 - **Swagger UI:** `http://localhost:8080/swagger-ui/index.html`
 - **RabbitMQ Management:** `http://localhost:15672` (`guest` / `guest`)
 - **Mailpit Inbox (xem Email Offline `@mention`):** `http://localhost:8025`
@@ -56,6 +55,8 @@ curl http://localhost:8080/api/health
 ```bash
 mvn test
 ```
+<<<<<<< Updated upstream
+=======
 
 ## 5. Workspace demo (Bước 2)
 
@@ -93,6 +94,36 @@ curl http://localhost:8080/api/demo/permission-benchmark \
 
 Các tài khoản/mật khẩu này chỉ dành cho môi trường demo local; không bật profile `demo` trong production.
 
+### Kịch bản demo Thành viên 3 (Presence, notification, search, attachment, webhook)
+
+Khởi động backend bằng profile `local,demo` như trên, sau đó chạy frontend bằng `npm run dev`. Đăng nhập ít nhất hai cửa sổ trình duyệt bằng các tài khoản demo; dùng ID server/kênh từ workspace tree.
+
+1. **Presence và unread:** mở cùng server ở cả hai cửa sổ. Đổi trạng thái một tài khoản sang `DND` hoặc `Offline`, rồi gửi tin ở kênh mà tài khoản đó không mở. Mention làm tăng số trên icon server; kênh chưa đọc được in đậm và hết in đậm khi mở kênh. Email khi Offline xem ở `http://localhost:8025`.
+2. **Tìm kiếm và tệp đính kèm:** tải ảnh lên từ nút `+`, gửi cùng nội dung tin nhắn, sau đó tìm bằng một từ trong nội dung. Tệp chỉ có thể gắn vào tin nhắn bởi tài khoản đã tải lên.
+3. **Webhook:** gửi alert vào một kênh đang mở; card sẽ xuất hiện realtime:
+
+```bash
+curl -X POST "http://localhost:8080/api/webhooks/local-demo-webhook-token?channelId=<channelId>" \
+  -H "Content-Type: application/json" \
+  -d '{"title":"Deploy complete","message":"Build passed","source":"CI","color":"#22C55E"}'
+```
+
+Token demo chỉ dùng local; cấu hình token khác bằng biến môi trường `WEBHOOK_TOKEN`.
+
+Có thể đổi adapter lưu tệp trong PowerShell trước khi chạy backend:
+
+```powershell
+$env:STORAGE_PROVIDER = "cloud-mock" # đổi thành "local" để lưu tệp trong ./uploads
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=local,demo"
+```
+
+Tài liệu bàn giao module Thành viên 3:
+
+- [Kịch bản failover đa node (TC.3)](./docs/member-3-multi-node-failover.md)
+- [ADR-003: Redis TTL Presence và RabbitMQ Notifications](./docs/adr/003-redis-ttl-presence-rabbitmq-notifications.md)
+- [C4 Context](./docs/c4/engagement-context.puml), [Container](./docs/c4/engagement-container.puml), [Component](./docs/c4/engagement-component.puml)
+- [UML State + Strategy](./docs/uml/member-3-state-strategy.puml), [Search Specification](./docs/uml/member-3-search-specification.puml), [Storage + Webhook Adapter](./docs/uml/member-3-adapter-factory.puml)
+
 ## Frontend workspace (React + Vite)
 
 Frontend nằm riêng trong `frontend/` để dùng chung repository mà không ảnh hưởng Maven:
@@ -106,3 +137,4 @@ npm run dev
 Mở URL Vite hiển thị trong terminal (thường là `http://localhost:5173`). Vite proxy `/api` và `/ws` tới backend tại `localhost:8080`; chạy backend với profile `local` trước khi đăng nhập. Giao diện có đăng nhập/đăng ký, server/mã mời, cây kênh và chỉnh quyền ACL theo role. Mở quyền channel cần ADMIN; event cập nhật ACL nhận qua STOMP `/ws`.
 
 Build kiểm tra TypeScript và tạo bundle production bằng `npm run build`.
+>>>>>>> Stashed changes

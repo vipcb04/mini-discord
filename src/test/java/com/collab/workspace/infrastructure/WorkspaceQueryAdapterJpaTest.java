@@ -3,6 +3,7 @@ package com.collab.workspace.infrastructure;
 import com.collab.workspace.application.WorkspaceQueryPort;
 import com.collab.workspace.application.WorkspaceQueryPort.ChannelMetadata;
 import com.collab.workspace.application.port.RolePermissionOverwriteRepositoryPort;
+import com.collab.workspace.application.port.UserRepositoryPort;
 import com.collab.shared.kernel.SnowflakeIdGenerator;
 import com.collab.workspace.domain.channel.ChannelType;
 import com.collab.workspace.domain.permission.PermissionOverwrite;
@@ -13,17 +14,21 @@ import com.collab.workspace.infrastructure.persistence.PermissionOverwriteReposi
 import com.collab.workspace.infrastructure.persistence.SpringDataPermissionOverwriteRepository;
 import com.collab.workspace.infrastructure.persistence.SpringDataChannelRepository;
 import com.collab.workspace.infrastructure.persistence.SpringDataMemberRoleRepository;
+import com.collab.workspace.infrastructure.persistence.SpringDataServerMemberRepository;
+import com.collab.workspace.infrastructure.persistence.ServerMemberJpaEntity;
 import com.collab.workspace.infrastructure.persistence.WorkspaceChannelEntity;
 import com.collab.workspace.domain.permission.PermissionOverwriteTarget;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
 
 import java.util.List;
 import java.util.Map;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -38,6 +43,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import({WorkspaceQueryAdapter.class, ChannelRepositoryAdapter.class, MemberRepositoryAdapter.class})
 class WorkspaceQueryAdapterJpaTest {
+    @MockBean
+    private UserRepositoryPort users;
+
     @Autowired
     private WorkspaceQueryPort workspaceQueryPort;
 
@@ -46,6 +54,9 @@ class WorkspaceQueryAdapterJpaTest {
 
     @Autowired
     private SpringDataMemberRoleRepository memberRoles;
+
+    @Autowired
+    private SpringDataServerMemberRepository serverMembers;
 
     @Autowired
     private SpringDataPermissionOverwriteRepository permissionOverwrites;
@@ -82,6 +93,27 @@ class WorkspaceQueryAdapterJpaTest {
                 30
         ));
         assertThat(roleMembers).containsExactly(301L, 303L);
+    }
+
+    @Test
+    @DisplayName("Public query port trả server và channel IDs theo member")
+    void exposesMemberServerIdsAndServerChannelIdsThroughThePort() {
+        channels.save(new WorkspaceChannelEntity(
+                100L,
+                200L,
+                null,
+                "general",
+                ChannelType.TEXT.name(),
+                0,
+                true,
+                0,
+                PermissionOverwrite.EMPTY.allow(),
+                PermissionOverwrite.EMPTY.deny()
+        ));
+        serverMembers.save(new ServerMemberJpaEntity(200L, 300L, Instant.EPOCH));
+
+        assertThat(workspaceQueryPort.getServerIdsByMemberId(300L)).containsExactly(200L);
+        assertThat(workspaceQueryPort.getChannelIdsByServerId(200L)).containsExactly(100L);
     }
 
     @Test

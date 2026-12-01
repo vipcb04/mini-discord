@@ -1,13 +1,9 @@
 package com.collab.messaging.domain;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-
 /**
- * Pattern: CHAIN OF RESPONSIBILITY | Role: Base Handler
+ * [GoF CHAIN OF RESPONSIBILITY PATTERN - Owned by Member 2]
  * Pipeline before persisting/broadcasting a message:
- * MuteCheckHandler -> SlowmodeRateLimitHandler -> PermissionCheckHandler -> AutoModFilterHandler -> MentionParserHandler.
+ * SlowmodeRateLimitHandler -> PermissionCheckHandler -> AutoModFilterHandler -> MentionParserHandler.
  */
 public abstract class ModerationHandler {
 
@@ -31,58 +27,15 @@ public abstract class ModerationHandler {
 
     protected abstract ModerationResult check(MessageContext context);
 
-    public static final class MessageContext {
-        private final Long serverId;
-        private final Long userId;
-        private final Long channelId;
-        private final String rawContent;
-        private final List<Long> mentionedUserIds = new ArrayList<>();
+    public record MessageContext(Long userId, Long channelId, String rawContent) {}
 
-        public MessageContext(Long serverId, Long userId, Long channelId, String rawContent) {
-            this.serverId = serverId;
-            this.userId = userId;
-            this.channelId = channelId;
-            this.rawContent = rawContent;
-        }
-
-        public Long serverId() {
-            return serverId;
-        }
-
-        public Long userId() {
-            return userId;
-        }
-
-        public Long channelId() {
-            return channelId;
-        }
-
-        public String rawContent() {
-            return rawContent;
-        }
-
-        public void addMentionedUserId(Long targetUserId) {
-            if (targetUserId != null && !mentionedUserIds.contains(targetUserId)) {
-                mentionedUserIds.add(targetUserId);
-            }
-        }
-
-        public List<Long> mentionedUserIds() {
-            return Collections.unmodifiableList(mentionedUserIds);
-        }
-    }
-
-    public record ModerationResult(boolean allowed, String code, String reason) {
+    public record ModerationResult(boolean allowed, String reason) {
         public static ModerationResult ok() {
-            return new ModerationResult(true, null, null);
-        }
-
-        public static ModerationResult reject(String code, String reason) {
-            return new ModerationResult(false, code, reason);
+            return new ModerationResult(true, null);
         }
 
         public static ModerationResult reject(String reason) {
-            return new ModerationResult(false, "MODERATION_REJECTED", reason);
+            return new ModerationResult(false, reason);
         }
     }
 }

@@ -11,3 +11,16 @@ engagement:
     local-dir: ./uploads
   mail:
     from: noreply@minidiscord.local
+  webhooks:
+    token: ${WEBHOOK_TOKEN:local-demo-webhook-token}
+
+spring:
+  rabbitmq:
+    listener:
+      simple:
+        retry:
+          enabled: true
+          initial-interval: 1s
+          max-attempts: 3
+          multiplier: 2
+        default-requeue-rejected: false

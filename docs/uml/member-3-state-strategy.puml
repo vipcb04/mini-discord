@@ -1,0 +1,50 @@
+@startuml
+title Member 3 - State and Strategy Patterns
+left to right direction
+skinparam classAttributeIconSize 0
+
+interface UserPresenceState <<State>> {
+  +statusName()
+  +allowsRealtimeToast()
+  +requiresEmailFallback()
+}
+class OnlinePresence
+class IdlePresence
+class DoNotDisturbPresence
+class OfflinePresence
+class PresenceStateFactory
+class PresenceService <<Context>>
+
+OnlinePresence ..|> UserPresenceState
+IdlePresence ..|> UserPresenceState
+DoNotDisturbPresence ..|> UserPresenceState
+OfflinePresence ..|> UserPresenceState
+PresenceStateFactory ..> UserPresenceState : creates from status
+PresenceService --> PresenceStateFactory
+PresenceService --> UserPresenceState : reads Redis status
+
+interface NotificationRoutingStrategy <<Strategy>> {
+  +supports(state, viewingSameChannel)
+  +dispatch(userId, channelId, snippet)
+}
+class RealtimeNotificationStrategy
+class DndNotificationStrategy
+class OfflineEmailNotificationStrategy
+class NotificationRoutingService <<Context>>
+interface NotificationDeliveryPort
+interface WorkspaceQueryPort
+
+RealtimeNotificationStrategy ..|> NotificationRoutingStrategy
+DndNotificationStrategy ..|> NotificationRoutingStrategy
+OfflineEmailNotificationStrategy ..|> NotificationRoutingStrategy
+NotificationRoutingService --> NotificationRoutingStrategy : selects first supported
+NotificationRoutingService --> PresenceService : state and counters
+RealtimeNotificationStrategy --> NotificationDeliveryPort : private STOMP toast
+OfflineEmailNotificationStrategy --> WorkspaceQueryPort : recipient email
+OfflineEmailNotificationStrategy --> JavaMailSender : send fallback email
+
+note bottom of NotificationRoutingService
+  Active channel suppresses mention toast.
+  DND is silent; Offline falls back to email.
+end note
+@enduml

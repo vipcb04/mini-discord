@@ -1,0 +1,38 @@
+@startuml
+title C4 Container Diagram - Engagement
+left to right direction
+skinparam componentStyle rectangle
+
+actor "Workspace member" as Member
+actor "GitHub / System Alert" as Integration
+rectangle "Mini Discord Collaboration Platform" {
+  component "React + Vite SPA\n(Browser)" as Frontend
+  component "Spring Boot Modular Monolith\nengagement module" as Engagement
+  component "Spring Boot Modular Monolith\nworkspace + messaging modules" as Core
+}
+database "Redis 7\nPresence TTL, active channel,\nunread and mentions" as Redis
+queue "RabbitMQ\nengagement queue + retry/DLQ" as Rabbit
+database "MySQL 8\nworkspace_iam" as WorkspaceDb
+database "MySQL 8\nmessaging_core" as MessagingDb
+database "MySQL 8\npresence_integration" as EngagementDb
+cloud "Mailpit / SMTP" as Mail
+
+Member --> Frontend : HTTPS / STOMP
+Frontend --> Engagement : REST and /user notifications
+Frontend --> Core : REST, chat STOMP
+Integration --> Engagement : POST webhook
+Engagement --> Core : WorkspaceQueryPort,\nPermissionQueryPort,\nMessageSearchQueryPort,\nRealtimeBroadcastPort
+Engagement --> Redis : heartbeat and counters
+Rabbit --> Engagement : consume after-commit events
+Engagement --> EngagementDb : attachment metadata
+Engagement --> Mail : offline mention email
+Core --> WorkspaceDb
+Core --> MessagingDb
+Core --> Redis : WebSocket Pub/Sub backplane
+Core --> Rabbit : publish domain events
+
+note bottom of Engagement
+  No direct database access to messaging_core;
+  search and attachment contracts go through public ports.
+end note
+@enduml

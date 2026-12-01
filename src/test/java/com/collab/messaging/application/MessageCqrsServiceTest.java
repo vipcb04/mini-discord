@@ -1,5 +1,6 @@
 package com.collab.messaging.application;
 
+import com.collab.engagement.application.port.FileAttachmentPort;
 import com.collab.messaging.application.port.MessageRepositoryPort;
 import com.collab.messaging.application.port.MessagingEventPublisherPort;
 import com.collab.messaging.application.port.ModerationStatePort;
@@ -24,6 +25,7 @@ import static org.mockito.Mockito.*;
 class MessageCqrsServiceTest {
 
     private MessageRepositoryPort messageRepository;
+    private FileAttachmentPort fileAttachmentPort;
     private ModerationStatePort moderationState;
     private RealtimeBroadcastPort realtimeBroadcast;
     private MessagingEventPublisherPort eventPublisher;
@@ -35,6 +37,9 @@ class MessageCqrsServiceTest {
     @BeforeEach
     void setUp() {
         messageRepository = mock(MessageRepositoryPort.class);
+        fileAttachmentPort = mock(FileAttachmentPort.class);
+        when(fileAttachmentPort.validateAttachments(anyList())).thenReturn(List.of());
+        when(fileAttachmentPort.validateOwnedAttachments(anyLong(), anyList())).thenReturn(List.of());
         moderationState = mock(ModerationStatePort.class);
         realtimeBroadcast = mock(RealtimeBroadcastPort.class);
         eventPublisher = mock(MessagingEventPublisherPort.class);
@@ -47,6 +52,7 @@ class MessageCqrsServiceTest {
 
         commandService = new MessageCommandService(
                 messageRepository,
+                fileAttachmentPort,
                 moderationState,
                 realtimeBroadcast,
                 eventPublisher,
@@ -89,6 +95,7 @@ class MessageCqrsServiceTest {
                 new MessageRepositoryPort.StoredMessage(100L, 100L, 1L, "Oldest", false, now, now)
         ));
         when(messageRepository.findReactionsByMessageIds(List.of(300L, 200L))).thenReturn(Map.of());
+        when(messageRepository.findFileIdsByMessageIds(List.of(300L, 200L))).thenReturn(Map.of());
 
         var page = queryService.getChannelHistory(100L, 1L, null, 2);
 

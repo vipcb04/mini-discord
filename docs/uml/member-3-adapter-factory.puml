@@ -1,0 +1,51 @@
+@startuml
+title Member 3 - Storage and Webhook Adapter Patterns
+left to right direction
+skinparam classAttributeIconSize 0
+
+interface FileStoragePort <<Port>> {
+  +store(objectKey, content, contentType)
+  +resolvePublicUrl(objectKey)
+}
+class LocalFileStorageAdapter <<Adapter>>
+class CloudMockStorageAdapter <<Adapter>>
+class AttachmentService
+
+LocalFileStorageAdapter ..|> FileStoragePort
+CloudMockStorageAdapter ..|> FileStoragePort
+AttachmentService --> FileStoragePort : storage provider selected by config
+
+interface WebhookPayloadAdapter <<Target>> {
+  +sourceType()
+  +adapt(rawPayload)
+}
+class GitHubPushWebhookAdapter <<Adapter>>
+class SystemAlertWebhookAdapter <<Adapter>>
+interface WebhookPayloadAdapterFactory <<Abstract Factory>> {
+  +supports(payload)
+  +create()
+}
+class GitHubPushWebhookAdapterFactory
+class SystemAlertWebhookAdapterFactory
+class WebhookAdapterFactory <<Factory>> {
+  +create(payload)
+}
+class WebhookController
+class EmbedMessage
+
+GitHubPushWebhookAdapter ..|> WebhookPayloadAdapter
+SystemAlertWebhookAdapter ..|> WebhookPayloadAdapter
+GitHubPushWebhookAdapterFactory ..|> WebhookPayloadAdapterFactory
+SystemAlertWebhookAdapterFactory ..|> WebhookPayloadAdapterFactory
+GitHubPushWebhookAdapterFactory --> GitHubPushWebhookAdapter : creates
+SystemAlertWebhookAdapterFactory --> SystemAlertWebhookAdapter : creates
+WebhookAdapterFactory o--> WebhookPayloadAdapterFactory : selects supported factory
+WebhookController --> WebhookAdapterFactory : select by payload
+WebhookController --> WebhookPayloadAdapter : normalize to
+WebhookPayloadAdapter ..> EmbedMessage : creates
+
+note bottom of WebhookAdapterFactory
+  The factory selects a GitHub Push or System Alert
+  adapter; each adapter normalizes its source payload.
+end note
+@enduml

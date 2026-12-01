@@ -7,6 +7,7 @@ interface ChannelSidebarProps {
   loading: boolean;
   error: string | null;
   selectedChannelId: string | null;
+  unreadCounts: Record<string, number>;
   onSelectChannel: (channel: ChannelNodeDto) => void;
   onCreateContent: () => void;
   onCreateInvite: () => void;
@@ -22,22 +23,33 @@ const channelIcon = (type: ChannelNodeDto["type"]): string => {
 function ChannelRow({
   channel,
   selectedChannelId,
+  unreadCount,
   onSelectChannel,
 }: {
   channel: ChannelNodeDto;
   selectedChannelId: string | null;
+  unreadCount: number;
   onSelectChannel: (channel: ChannelNodeDto) => void;
 }) {
   return (
     <button
       aria-pressed={selectedChannelId === channel.id}
       className={`group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
-        selectedChannelId === channel.id ? "bg-white/10 text-white" : "text-muted hover:bg-white/5 hover:text-slate-200"
+        selectedChannelId === channel.id
+          ? "bg-white/10 text-white"
+          : unreadCount > 0
+            ? "font-bold text-white hover:bg-white/5"
+            : "text-muted hover:bg-white/5 hover:text-slate-200"
       }`}
       onClick={() => onSelectChannel(channel)}
     >
       <span className="w-4 text-center text-base">{channelIcon(channel.type)}</span>
       <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+      {unreadCount > 0 && (
+        <span className="grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
+          {unreadCount > 99 ? "99+" : unreadCount}
+        </span>
+      )}
       {channel.locked && <span aria-label="Kênh bị khóa" className="text-xs text-amber-300">▣</span>}
     </button>
   );
@@ -49,6 +61,7 @@ export function ChannelSidebar({
   loading,
   error,
   selectedChannelId,
+  unreadCounts,
   onSelectChannel,
   onCreateContent,
   onCreateInvite,
@@ -112,6 +125,7 @@ export function ChannelSidebar({
                       key={channel.id}
                       onSelectChannel={onSelectChannel}
                       selectedChannelId={selectedChannelId}
+                      unreadCount={unreadCounts[channel.id] ?? 0}
                     />
                   ))}
                 </div>
@@ -123,6 +137,7 @@ export function ChannelSidebar({
               key={node.id}
               onSelectChannel={onSelectChannel}
               selectedChannelId={selectedChannelId}
+              unreadCount={unreadCounts[node.id] ?? 0}
             />
           ),
         )}

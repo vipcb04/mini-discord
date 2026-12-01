@@ -11,7 +11,7 @@ export const connectAclUpdates = (
   serverId: string,
   token: string,
   onUpdate: (event: AclEvent) => void,
-  onError: (message: string) => void,
+  onStatusChange: (status: string) => void,
 ): (() => void) => {
   let subscription: StompSubscription | undefined;
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
@@ -21,16 +21,18 @@ export const connectAclUpdates = (
     heartbeatIncoming: 10000,
     heartbeatOutgoing: 10000,
     onConnect: () => {
+      onStatusChange("Đã kết nối");
       subscription = client.subscribe(`/topic/server.${serverId}.acl`, (message: IMessage) => {
         try {
           onUpdate(JSON.parse(message.body) as AclEvent);
         } catch {
-          onError("Gói cập nhật quyền realtime không hợp lệ.");
+          onStatusChange("Gói cập nhật quyền realtime không hợp lệ.");
         }
       });
     },
-    onStompError: (frame) => onError(frame.headers.message ?? "Kết nối realtime gặp lỗi."),
-    onWebSocketError: () => onError("Không thể kết nối realtime; sẽ tự thử lại."),
+    onStompError: (frame) => onStatusChange(frame.headers.message ?? "Kết nối realtime gặp lỗi."),
+    onWebSocketClose: () => onStatusChange("Đang kết nối lại"),
+    onWebSocketError: () => onStatusChange("Đang kết nối lại"),
   });
   client.activate();
 

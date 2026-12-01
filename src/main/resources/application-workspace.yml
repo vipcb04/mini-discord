@@ -5,6 +5,6 @@
 workspace:
   jwt:
     secret: ${JWT_SECRET:mini-discord-super-secret-jwt-key-change-me-in-production-2026}
-    expiration-minutes: ${JWT_EXPIRATION_MINUTES:15}
+    expiration-ms: 86400000 # 24 hours
   permission-cache:
     ttl-seconds: 300

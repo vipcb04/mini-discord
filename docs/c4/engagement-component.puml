@@ -1,0 +1,87 @@
+@startuml
+title C4 Component Diagram - Engagement Module
+left to right direction
+skinparam componentStyle rectangle
+skinparam packageStyle rectangle
+
+package "engagement module" as Engagement {
+  package "api" {
+    component "PresenceController\nAttachmentController\nSearchController\nWebhookController" as EngagementApi
+  }
+
+  package "application" {
+    component "PresenceService\nNotificationRoutingService\nMessageSearchService\nAttachmentService" as EngagementServices
+    interface "FileAttachmentPort" as FileAttachmentPort
+    interface "NotificationDeliveryPort" as NotificationDeliveryPort
+  }
+
+  package "domain" {
+    interface "UserPresenceState" as UserPresenceState
+    interface "NotificationRoutingStrategy" as NotificationRoutingStrategy
+    interface "MessageSearchSpecification" as MessageSearchSpecification
+    interface "FileStoragePort" as FileStoragePort
+    interface "WebhookPayloadAdapter" as WebhookPayloadAdapter
+  }
+
+  package "infrastructure" {
+    component "PresenceStateFactory\nRedis state and counters" as PresenceInfrastructure
+    component "EngagementNotificationListener" as RabbitListener
+    component "Webhook Factory Registry\nand Source Factories" as WebhookAdapterFactory
+    component "GitHub Push and\nSystem Alert adapters" as WebhookAdapters
+    component "Realtime, DND and email\nnotification strategies" as NotificationStrategies
+    component "LocalFileStorageAdapter\nCloudMockStorageAdapter" as FileStorageAdapters
+    component "WebSocketNotificationAdapter" as WebSocketAdapter
+    component "Attachment JPA adapter" as AttachmentJpa
+  }
+}
+
+component "workspace.application\nWorkspaceQueryPort\nPermissionQueryPort" as WorkspacePorts
+interface "MessageSearchQueryPort" as MessageSearchPort
+interface "RealtimeBroadcastPort" as RealtimeBroadcastPort
+component "MessageRepositoryAdapter" as MessageRepository
+component "MessageCommandService" as MessageCommandService
+component "RedisPubSubBroadcastAdapter" as RealtimeAdapter
+queue "RabbitMQ\nengagement notifications + DLQ" as Rabbit
+database "Redis\npresence / active channel /\nunread / mentions" as Redis
+database "MySQL\npresence_integration" as EngagementDb
+database "MySQL\nmessaging_core" as MessagingDb
+cloud "Mailpit / SMTP" as Mail
+cloud "Browser STOMP clients" as Browsers
+cloud "GitHub Push / System Alert" as WebhookSources
+
+EngagementApi --> EngagementServices
+EngagementServices --> WorkspacePorts : membership, contact,\nchannel and permissions
+EngagementServices ..> UserPresenceState
+EngagementServices ..> NotificationRoutingStrategy
+EngagementServices ..> MessageSearchSpecification
+EngagementServices ..> FileAttachmentPort
+EngagementServices --> FileStoragePort
+EngagementServices --> NotificationDeliveryPort
+
+PresenceInfrastructure ..> UserPresenceState : creates states
+PresenceInfrastructure --> Redis : TTL keys and counters
+NotificationStrategies ..|> NotificationRoutingStrategy
+NotificationStrategies --> NotificationDeliveryPort
+NotificationStrategies --> Mail
+WebSocketAdapter ..|> NotificationDeliveryPort
+WebSocketAdapter --> Browsers : /user/queue/notifications
+
+FileStorageAdapters ..|> FileStoragePort
+AttachmentJpa --> EngagementDb : attachment metadata
+EngagementServices --> AttachmentJpa
+Rabbit --> RabbitListener : MessageCreated /\nMentionDetected / MemberModerated
+RabbitListener --> EngagementServices : route notifications
+WebhookSources --> EngagementApi : POST /api/webhooks/{token}
+EngagementApi --> WebhookAdapterFactory : select payload adapter
+EngagementServices --> MessageSearchPort : FULLTEXT search
+MessageRepository ..|> MessageSearchPort
+MessageRepository --> MessagingDb : FULLTEXT and attachment links
+EngagementApi --> RealtimeBroadcastPort : webhook embed
+RealtimeAdapter ..|> RealtimeBroadcastPort
+RealtimeAdapter --> Redis : channel broadcast
+AttachmentService ..|> FileAttachmentPort
+MessageCommandService --> FileAttachmentPort : validate attachments
+WebhookAdapterFactory --> WebhookAdapters : selects source adapter
+WebhookAdapters ..|> WebhookPayloadAdapter
+
+@enduml

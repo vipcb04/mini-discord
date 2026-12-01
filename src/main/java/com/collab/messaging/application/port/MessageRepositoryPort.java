@@ -30,6 +30,10 @@ public interface MessageRepositoryPort {
 
     Map<Long, List<StoredReaction>> findReactionsByMessageIds(List<Long> messageIds);
 
+    void attachFiles(Long messageId, List<Long> fileIds);
+
+    Map<Long, List<Long>> findFileIdsByMessageIds(List<Long> messageIds);
+
     record StoredMessage(
             Long id,
             Long channelId,

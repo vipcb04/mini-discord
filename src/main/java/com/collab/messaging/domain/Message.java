@@ -15,7 +15,8 @@ public record Message(
         boolean edited,
         Instant createdAt,
         Instant updatedAt,
-        List<ReactionSummary> reactions
+        List<ReactionSummary> reactions,
+        List<Long> attachmentIds
 ) {
     public record ReactionSummary(
             String emoji,

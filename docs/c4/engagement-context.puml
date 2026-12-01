@@ -1,0 +1,26 @@
+@startuml
+title C4 System Context - Engagement Features
+left to right direction
+skinparam componentStyle rectangle
+
+actor "Workspace member" as Member
+actor "External integration" as Integration
+rectangle "Mini Discord Collaboration Platform" as Platform {
+  component "Engagement capabilities\nPresence, notifications,\nsearch, files and webhooks" as Engagement
+  component "Workspace and Messaging modules" as CoreModules
+}
+database "Redis" as Redis
+queue "RabbitMQ" as Rabbit
+cloud "SMTP / Mailpit" as Mail
+database "MySQL 8" as MySql
+
+Member --> Engagement : Presence, search,\nattachments, chat UI
+Engagement --> Member : STOMP notification,\nmember presence
+Integration --> Engagement : GitHub Push /\nSystem Alert webhook
+Engagement --> CoreModules : workspace query,\nmessage search and broadcast ports
+Engagement --> Redis : ephemeral presence\nand notification counters
+Rabbit --> Engagement : async domain events
+Engagement --> Mail : offline @mention email
+Engagement --> MySql : attachment metadata
+CoreModules --> MySql : messages and FULLTEXT search
+@enduml

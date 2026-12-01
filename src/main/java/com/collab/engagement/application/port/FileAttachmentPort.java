@@ -10,6 +10,8 @@ public interface FileAttachmentPort {
 
     List<AttachmentMeta> validateAttachments(List<Long> fileIds);
 
+    List<AttachmentMeta> validateOwnedAttachments(Long uploaderId, List<Long> fileIds);
+
     record AttachmentMeta(
             Long fileId,
             String fileName,

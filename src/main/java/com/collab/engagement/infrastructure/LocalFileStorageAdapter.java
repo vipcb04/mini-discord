@@ -1,6 +1,5 @@
 package com.collab.engagement.infrastructure;
 
-import com.collab.engagement.application.port.FileAttachmentPort;
 import com.collab.engagement.domain.FileStoragePort;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -11,7 +10,6 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.List;
 
 /**
  * [GoF ADAPTER PATTERN - Local Filesystem Implementation for Member 3]
@@ -19,7 +17,7 @@ import java.util.List;
  */
 @Component
 @ConditionalOnProperty(name = "engagement.storage.provider", havingValue = "local", matchIfMissing = true)
-public class LocalFileStorageAdapter implements FileStoragePort, FileAttachmentPort {
+public class LocalFileStorageAdapter implements FileStoragePort {
 
     private final Path rootDir;
 
@@ -44,9 +42,4 @@ public class LocalFileStorageAdapter implements FileStoragePort, FileAttachmentP
         return "/uploads/" + objectKey;
     }
 
-    @Override
-    public List<AttachmentMeta> validateAttachments(List<Long> fileIds) {
-        // Starter stub so Member 2 can develop in parallel immediately
-        return List.of();
-    }
 }

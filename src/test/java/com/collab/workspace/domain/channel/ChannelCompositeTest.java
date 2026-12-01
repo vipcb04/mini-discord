@@ -45,6 +45,21 @@ class ChannelCompositeTest {
     }
 
     @Test
+    @DisplayName("Category rỗng vẫn hiển thị sau khi được tạo")
+    void emptyCategoryRemainsVisible() {
+        CategoryNode category = new CategoryNode(1L, "New category");
+
+        ChannelNode tree = ChannelTreeFilter.visibleTree(
+                category,
+                DefaultRole.MEMBER.baseMask(),
+                calculator
+        );
+
+        assertThat(tree).isInstanceOf(CategoryNode.class);
+        assertThat(tree.children()).isEmpty();
+    }
+
+    @Test
     @DisplayName("Kênh con đồng bộ false dùng overwrite riêng thay cho category")
     void unsyncedLeafUsesOwnOverwrite() {
         CategoryNode category = new CategoryNode(

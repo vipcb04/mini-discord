@@ -1,66 +1,32 @@
 package com.collab.workspace.infrastructure;
 
-import com.collab.workspace.application.PermissionEvaluator;
-import com.collab.workspace.application.PermissionMaskProvider;
-import com.collab.workspace.application.port.PermissionCache;
-import com.collab.workspace.application.port.PermissionCacheMetricsPort;
-import com.collab.workspace.domain.permission.PermissionBit;
-import com.collab.workspace.domain.permission.PermissionCalculator;
-import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
-import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.context.annotation.Primary;
+import com.collab.shared.kernel.PermissionBit;
+import com.collab.workspace.application.port.PermissionQueryPort;
+import com.collab.workspace.application.port.WorkspaceQueryPort;
 import org.springframework.stereotype.Component;
 
-import java.util.Objects;
-import java.util.OptionalLong;
-import java.util.concurrent.atomic.LongAdder;
+import java.util.List;
 
 /**
- * Pattern: PROXY (Caching Proxy) | Role: Proxy | Why: Reuses permission masks from Redis to avoid repeated repository reads.
+ * [GoF CACHING PROXY PATTERN - Starter Stub for Member 1]
+ * TODO (Member 1): Wrap real DB PermissionEvaluator with Redis Cache-Aside lookup & invalidation.
  */
 @Component
-@Primary
-public class CachedPermissionEvaluatorProxy implements PermissionEvaluator, PermissionCacheMetricsPort {
-    private final PermissionMaskProvider realSubject;
-    private final PermissionCache permissionCache;
-    private final Timer checkTimer;
-    private final LongAdder cacheHits = new LongAdder();
-    private final LongAdder cacheMisses = new LongAdder();
-
-    public CachedPermissionEvaluatorProxy(
-            @Qualifier("dbPermissionEvaluator")
-            PermissionMaskProvider realSubject,
-            PermissionCache permissionCache,
-            MeterRegistry meterRegistry
-    ) {
-        this.realSubject = Objects.requireNonNull(realSubject);
-        this.permissionCache = Objects.requireNonNull(permissionCache);
-        this.checkTimer = Timer.builder("workspace.permission.check").register(meterRegistry);
-    }
+public class CachedPermissionEvaluatorProxy implements PermissionQueryPort, WorkspaceQueryPort {
 
     @Override
     public boolean hasPermission(Long userId, Long channelId, PermissionBit permission) {
-        return checkTimer.record(() ->
-                PermissionCalculator.has(getEffectiveMask(userId, channelId), permission)
-        );
-    }
-
-    public long getEffectiveMask(Long userId, Long channelId) {
-        OptionalLong cachedMask = permissionCache.get(userId, channelId);
-        if (cachedMask.isPresent()) {
-            cacheHits.increment();
-            return cachedMask.getAsLong();
-        }
-
-        cacheMisses.increment();
-        long computedMask = realSubject.getEffectiveMask(userId, channelId);
-        permissionCache.put(userId, channelId, computedMask);
-        return computedMask;
+        // Starter stub returns true so Member 2 & 3 can develop in parallel immediately
+        return true;
     }
 
     @Override
-    public CacheSnapshot snapshot() {
-        return new CacheSnapshot(cacheHits.sum(), cacheMisses.sum());
+    public ChannelMetadata getChannelInfo(Long channelId) {
+        return new ChannelMetadata(channelId, 1L, "general", "TEXT", 0);
+    }
+
+    @Override
+    public List<Long> getMemberIdsByRole(Long serverId, Long roleId) {
+        return List.of();
     }
 }

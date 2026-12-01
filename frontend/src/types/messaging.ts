@@ -4,6 +4,13 @@ export interface ReactionDto {
   reactedByMe?: boolean;
 }
 
+export interface AttachmentDto {
+  fileId: string;
+  fileName: string;
+  contentType: string;
+  publicUrl: string;
+}
+
 export interface ChatMessageDto {
   id: string;
   channelId: string;
@@ -14,6 +21,7 @@ export interface ChatMessageDto {
   createdAt: string;
   updatedAt: string;
   reactions: ReactionDto[];
+  attachments: AttachmentDto[];
 }
 
 export interface CursorPageResponse {
@@ -46,4 +54,25 @@ export interface RealtimePacket {
     | string;
   channelId: string;
   payload: Record<string, unknown>;
+}
+
+export interface IntegrationCard {
+  id: string;
+  channelId: string;
+  author: string;
+  title: string;
+  description: string;
+  color: string;
+}
+
+export interface UserNotification {
+  type: "MENTION_COUNT" | "MENTION" | "CHANNEL_UNREAD" | "MODERATION";
+  channelId: string | null;
+  serverId: string | null;
+  messageId: string | null;
+  snippet: string | null;
+  mentionCount: number;
+  unreadCount: number;
+  serverMentionCount: number;
+  channelMentionCount: number;
 }

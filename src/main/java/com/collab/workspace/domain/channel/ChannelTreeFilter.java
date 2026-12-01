@@ -31,6 +31,9 @@ public final class ChannelTreeFilter {
 
         if (root instanceof CategoryNode category) {
             CategoryNode filtered = new CategoryNode(category.id(), category.name(), category.overwrite());
+            if (category.children().isEmpty()) {
+                return filtered;
+            }
             for (ChannelNode child : category.children()) {
                 ChannelNode visibleChild = visibleTree(child, roleMask, calc, canSee);
                 if (visibleChild != null) {

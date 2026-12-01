@@ -53,6 +53,8 @@ public class MessageQueryService {
         List<Long> ids = slice.stream().map(MessageRepositoryPort.StoredMessage::id).toList();
         Map<Long, List<MessageRepositoryPort.StoredReaction>> reactionsByMsg =
                 ids.isEmpty() ? Map.of() : messageRepository.findReactionsByMessageIds(ids);
+        Map<Long, List<Long>> attachmentsByMessage =
+                ids.isEmpty() ? Map.of() : messageRepository.findFileIdsByMessageIds(ids);
 
         // Next cursor is the oldest (smallest Snowflake ID) in this descending slice
         Long nextCursor = slice.isEmpty() ? null : slice.get(slice.size() - 1).id();
@@ -81,7 +83,8 @@ public class MessageQueryService {
                     stored.edited(),
                     stored.createdAt(),
                     stored.updatedAt(),
-                    reactions
+                    reactions,
+                    attachmentsByMessage.getOrDefault(stored.id(), List.of())
             ));
         }
         Collections.reverse(chronological);

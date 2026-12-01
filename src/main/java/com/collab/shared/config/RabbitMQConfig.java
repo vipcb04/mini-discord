@@ -17,10 +17,7 @@ public class RabbitMQConfig {
 
     public static final String QUEUE_ENGAGEMENT_NOTIF = "collab.engagement.notifications";
     public static final String QUEUE_ENGAGEMENT_DLQ = "collab.engagement.notifications.dlq";
-    public static final String QUEUE_WORKSPACE_ACL = "collab.workspace.acl.v2";
-    public static final String QUEUE_WORKSPACE_ACL_DLQ = "collab.workspace.acl.dlq";
-    public static final String QUEUE_WORKSPACE_AUDIT = "collab.workspace.audit";
-    public static final String QUEUE_WORKSPACE_AUDIT_DLQ = "collab.workspace.audit.dlq";
+    public static final String QUEUE_WORKSPACE_ACL = "collab.workspace.acl";
 
     public static final String RK_MESSAGE_CREATED = "chat.message.created";
     public static final String RK_MENTION_DETECTED = "chat.mention.detected";
@@ -52,28 +49,7 @@ public class RabbitMQConfig {
 
     @Bean
     public Queue workspaceAclQueue() {
-        return QueueBuilder.durable(QUEUE_WORKSPACE_ACL)
-                .withArgument("x-dead-letter-exchange", EXCHANGE_DLX)
-                .withArgument("x-dead-letter-routing-key", "dlq.workspace.acl")
-                .build();
-    }
-
-    @Bean
-    public Queue workspaceAclDeadLetterQueue() {
-        return QueueBuilder.durable(QUEUE_WORKSPACE_ACL_DLQ).build();
-    }
-
-    @Bean
-    public Queue workspaceAuditQueue() {
-        return QueueBuilder.durable(QUEUE_WORKSPACE_AUDIT)
-                .withArgument("x-dead-letter-exchange", EXCHANGE_DLX)
-                .withArgument("x-dead-letter-routing-key", "dlq.workspace.audit")
-                .build();
-    }
-
-    @Bean
-    public Queue workspaceAuditDeadLetterQueue() {
-        return QueueBuilder.durable(QUEUE_WORKSPACE_AUDIT_DLQ).build();
+        return QueueBuilder.durable(QUEUE_WORKSPACE_ACL).build();
     }
 
     @Bean
@@ -94,21 +70,6 @@ public class RabbitMQConfig {
     @Bean
     public Binding bindWorkspaceAcl() {
         return BindingBuilder.bind(workspaceAclQueue()).to(collabExchange()).with(RK_CHANNEL_ROLE_UPDATED);
-    }
-
-    @Bean
-    public Binding bindWorkspaceAudit() {
-        return BindingBuilder.bind(workspaceAuditQueue()).to(collabExchange()).with(RK_MEMBER_MODERATED);
-    }
-
-    @Bean
-    public Binding bindWorkspaceAclDeadLetter() {
-        return BindingBuilder.bind(workspaceAclDeadLetterQueue()).to(deadLetterExchange()).with("dlq.workspace.acl");
-    }
-
-    @Bean
-    public Binding bindWorkspaceAuditDeadLetter() {
-        return BindingBuilder.bind(workspaceAuditDeadLetterQueue()).to(deadLetterExchange()).with("dlq.workspace.audit");
     }
 
     @Bean
