@@ -24,6 +24,12 @@ public class AttachmentEntity {
     @Column(nullable = false)
     private Long uploaderId;
 
+    @Column
+    private Long channelId;
+
+    @Column
+    private Long messageId;
+
     @Column(nullable = false, length = 255)
     private String fileName;
 

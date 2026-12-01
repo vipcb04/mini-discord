@@ -9,7 +9,7 @@ const QUICK_EMOJIS = ["👍", "❤️"] as const;
 
 function DecoratedContent({ text }: { text: string }) {
   const [revealed, setRevealed] = useState<Record<number, boolean>>({});
-  const tokens = text.split(/(\[\[SPOILER:.*?\]\]|\[\[MENTION:\d+\]\])/g);
+  const tokens = text.split(/(\[\[SPOILER:.*?\]\]|\[\[MENTION:\d+\]\]|\[\[IMAGE:\d+\|\/uploads\/[A-Za-z0-9._/-]+\]\])/g);
 
   return (
     <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-200">
@@ -42,6 +42,14 @@ function DecoratedContent({ text }: { text: string }) {
             >
               @{userId}
             </span>
+          );
+        }
+        if (part.startsWith("[[IMAGE:") && part.endsWith("]]")) {
+          const imageUrl = part.slice(part.indexOf("|") + 1, -2);
+          return (
+            <a className="mt-2 block max-w-sm" href={imageUrl} key={idx} rel="noreferrer" target="_blank">
+              <img alt="Tệp đính kèm" className="max-h-72 rounded-lg object-contain" loading="lazy" src={imageUrl} />
+            </a>
           );
         }
         return <span key={idx}>{part}</span>;
@@ -181,6 +189,7 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
   const sendMessage = useMessageStore((s) => s.sendMessage);
   const applyRealtimePacket = useMessageStore((s) => s.applyRealtimePacket);
   const clearNotices = useMessageStore((s) => s.clearNotices);
+  const clearUnreadMentions = useMessageStore((s) => s.clearUnreadMentions);
 
   const [input, setInput] = useState("");
   const [wsStatus, setWsStatus] = useState<"connected" | "reconnecting" | "error">("reconnecting");
@@ -188,7 +197,8 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
 
   useEffect(() => {
     void loadHistory(channel.id);
-  }, [channel.id, loadHistory]);
+    clearUnreadMentions(channel.id);
+  }, [channel.id, clearUnreadMentions, loadHistory]);
 
   useEffect(() => {
     if (!token) return;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChannelSidebar } from "../components/ChannelSidebar";
 import { ChatPanel } from "../components/ChatPanel";
+import { EngagementPanel } from "../components/EngagementPanel";
 import { Dialog } from "../components/Dialog";
 import { PermissionDialog } from "../components/PermissionDialog";
 import { ProfileDialog } from "../components/ProfileDialog";
@@ -10,6 +11,7 @@ import { connectAclUpdates } from "../lib/ws/aclClient";
 import { errorMessage, http } from "../lib/api/http";
 import { useAuthStore } from "../stores/authStore";
 import { useChannelTreeStore } from "../stores/channelTreeStore";
+import { useMessageStore } from "../stores/messageStore";
 import { useServerStore } from "../stores/serverStore";
 import type {
   ChannelNodeDto,
@@ -300,6 +302,7 @@ export function WorkspacePage() {
   const navigate = useNavigate();
   const token = useAuthStore((state) => state.token);
   const user = useAuthStore((state) => state.user);
+  const unreadMentions = useMessageStore((state) => state.unreadMentions);
   const logout = useAuthStore((state) => state.logout);
   const servers = useServerStore((state) => state.servers);
   const serverLoading = useServerStore((state) => state.loading);
@@ -386,6 +389,7 @@ export function WorkspacePage() {
         onReload={() => void refreshTree().catch(() => undefined)}
         onSelectChannel={(channel) => setSelectedChannelId(channel.id)}
         selectedChannelId={selectedChannelId}
+        unreadMentions={unreadMentions}
         server={currentServer}
       />
 
@@ -433,7 +437,10 @@ export function WorkspacePage() {
         </header>
 
         {activeChannel && !treeError ? (
-          <ChatPanel channel={activeChannel} />
+          <div className="flex min-h-0 flex-1">
+            <ChatPanel channel={activeChannel} />
+            <EngagementPanel channelId={activeChannel.id} />
+          </div>
         ) : (
           <div className="flex flex-1 items-center justify-center p-8">
             {treeError ? (
