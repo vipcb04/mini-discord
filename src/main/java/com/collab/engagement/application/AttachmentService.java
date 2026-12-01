@@ -71,6 +71,37 @@ public class AttachmentService implements FileAttachmentPort {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    public UploadedAttachment uploadAvatar(Long uploaderId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Chưa chọn ảnh đại diện.");
+        }
+        if (file.getSize() > 5 * 1024 * 1024) {
+            throw new IllegalArgumentException("Ảnh đại diện không được vượt quá 5 MB.");
+        }
+        String rawContentType = file.getContentType();
+        String contentType = (rawContentType == null || rawContentType.isBlank())
+                ? ""
+                : rawContentType.toLowerCase(Locale.ROOT);
+        String ext = switch (contentType) {
+            case "image/jpeg" -> ".jpg";
+            case "image/png" -> ".png";
+            case "image/gif" -> ".gif";
+            case "image/webp" -> ".webp";
+            default -> null;
+        };
+        if (ext == null) {
+            throw new IllegalArgumentException("Ảnh đại diện chỉ chấp nhận định dạng JPEG, PNG, GIF hoặc WebP.");
+        }
+        String key = "avatar-" + uploaderId + "-" + UUID.randomUUID() + ext;
+        String publicUrl;
+        try {
+            publicUrl = storage.store(key, file.getInputStream(), contentType);
+        } catch (IOException e) {
+            throw new IllegalStateException("Không thể lưu ảnh đại diện.", e);
+        }
+        return new UploadedAttachment(ids.nextId(), safeFileName(file.getOriginalFilename()), contentType, publicUrl);
+    }
+
     public UploadedAttachment upload(Long uploaderId, Long channelId, MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Chưa chọn tệp để tải lên.");

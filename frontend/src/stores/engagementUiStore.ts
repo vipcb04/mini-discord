@@ -35,6 +35,8 @@ export interface DirectoryUser {
   userId: string;
   displayName: string;
   avatarUrl: string | null;
+  bio?: string | null;
+  bannerColor?: string | null;
 }
 
 interface EngagementUiState {

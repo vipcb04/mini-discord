@@ -33,6 +33,16 @@ public class AttachmentController {
         this.permissions = permissions;
     }
 
+    @PostMapping("/avatar")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<AttachmentService.UploadedAttachment> uploadAvatar(
+            @RequestParam("file") MultipartFile file,
+            Principal principal
+    ) {
+        Long userId = userId(principal);
+        return ApiResponse.ok(attachments.uploadAvatar(userId, file));
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<AttachmentService.UploadedAttachment> upload(

@@ -43,6 +43,8 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
                 user.passwordHash(),
                 user.displayName(),
                 user.avatarUrl(),
+                user.bio(),
+                user.bannerColor(),
                 createdAt
         );
         try {
@@ -61,7 +63,9 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
                 entity.getEmail(),
                 entity.getPasswordHash(),
                 entity.getDisplayName(),
-                entity.getAvatarUrl()
+                entity.getAvatarUrl(),
+                entity.getBio(),
+                entity.getBannerColor()
         );
     }
 }

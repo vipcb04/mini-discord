@@ -192,7 +192,14 @@ export function EngagementPanel({
     return (
       <aside className="hidden w-72 shrink-0 flex-col border-l border-white/[0.06] bg-[#121214] lg:flex">
         {/* Banner matching Discord Screenshot 1 */}
-        <div className="relative h-24 bg-gradient-to-br from-[#7f1d1d] via-[#5865f2]/60 to-[#1e1f22]">
+        <div
+          className="relative h-24"
+          style={
+            peer?.bannerColor
+              ? { backgroundColor: peer.bannerColor }
+              : { background: "linear-gradient(135deg, #7f1d1d 0%, rgba(88,101,242,0.6) 55%, #1e1f22 100%)" }
+          }
+        >
           <div className="absolute -bottom-9 left-4">
             <div className="relative">
               {peer?.avatarUrl ? (
@@ -229,8 +236,10 @@ export function EngagementPanel({
               <span className={`h-2.5 w-2.5 rounded-full ${meta.dotClass}`} />
               {meta.label}
             </p>
-            <p className="mt-3 font-bold uppercase tracking-wider text-[#949ba4]">Giới thiệu</p>
-            <p className="mt-1 text-[#b5bac1]">Thành viên Mini Discord — Tin nhắn trực tiếp 1-1.</p>
+            <p className="mt-3 font-bold uppercase tracking-wider text-[#949ba4]">Tiểu sử / Giới thiệu</p>
+            <p className="mt-1 whitespace-pre-wrap text-[#dbdee1]">
+              {peer?.bio || "Thành viên Mini Discord — Tin nhắn trực tiếp 1-1."}
+            </p>
           </div>
         </div>
       </aside>

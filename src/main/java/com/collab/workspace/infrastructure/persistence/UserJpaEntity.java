@@ -25,6 +25,12 @@ public class UserJpaEntity {
     @Column(name = "avatar_url", length = 2048)
     private String avatarUrl;
 
+    @Column(name = "bio", length = 300)
+    private String bio;
+
+    @Column(name = "banner_color", length = 20)
+    private String bannerColor;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -39,11 +45,26 @@ public class UserJpaEntity {
             String avatarUrl,
             Instant createdAt
     ) {
+        this(id, email, passwordHash, displayName, avatarUrl, null, null, createdAt);
+    }
+
+    public UserJpaEntity(
+            Long id,
+            String email,
+            String passwordHash,
+            String displayName,
+            String avatarUrl,
+            String bio,
+            String bannerColor,
+            Instant createdAt
+    ) {
         this.id = id;
         this.email = email;
         this.passwordHash = passwordHash;
         this.displayName = displayName;
         this.avatarUrl = avatarUrl;
+        this.bio = bio;
+        this.bannerColor = bannerColor;
         this.createdAt = createdAt;
     }
 
@@ -65,6 +86,14 @@ public class UserJpaEntity {
 
     public String getAvatarUrl() {
         return avatarUrl;
+    }
+
+    public String getBio() {
+        return bio;
+    }
+
+    public String getBannerColor() {
+        return bannerColor;
     }
 
     public Instant getCreatedAt() {

@@ -3,6 +3,7 @@ package com.collab.workspace.infrastructure;
 import com.collab.shared.kernel.SnowflakeIdGenerator;
 import com.collab.workspace.application.AuditLogService;
 import com.collab.workspace.application.AssignRoleUseCase;
+import com.collab.workspace.application.ChangePasswordUseCase;
 import com.collab.workspace.application.CreateInviteUseCase;
 import com.collab.workspace.application.CreateCategoryUseCase;
 import com.collab.workspace.application.CreateChannelUseCase;
@@ -270,6 +271,14 @@ public class WorkspaceApplicationConfig {
     @Bean
     public UpdateProfileUseCase updateProfileUseCase(UserRepositoryPort users) {
         return new UpdateProfileUseCase(users);
+    }
+
+    @Bean
+    public ChangePasswordUseCase changePasswordUseCase(
+            UserRepositoryPort users,
+            PasswordHasherPort passwordHasher
+    ) {
+        return new ChangePasswordUseCase(users, passwordHasher);
     }
 
     @Bean

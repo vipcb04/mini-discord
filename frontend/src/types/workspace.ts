@@ -5,6 +5,8 @@ export interface AuthUser {
   email: string;
   displayName: string;
   avatarUrl: string | null;
+  bio?: string | null;
+  bannerColor?: string | null;
 }
 
 export interface AuthResponse extends AuthUser {

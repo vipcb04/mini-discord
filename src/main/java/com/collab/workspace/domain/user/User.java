@@ -10,7 +10,9 @@ public record User(
         String email,
         String passwordHash,
         String displayName,
-        String avatarUrl
+        String avatarUrl,
+        String bio,
+        String bannerColor
 ) {
     public User {
         Objects.requireNonNull(id, "id must not be null");
@@ -19,7 +21,19 @@ public record User(
         Objects.requireNonNull(displayName, "displayName must not be null");
     }
 
+    public User(Long id, String email, String passwordHash, String displayName, String avatarUrl) {
+        this(id, email, passwordHash, displayName, avatarUrl, null, null);
+    }
+
     public User withProfile(String displayName, String avatarUrl) {
-        return new User(id, email, passwordHash, displayName, avatarUrl);
+        return new User(id, email, passwordHash, displayName, avatarUrl, bio, bannerColor);
+    }
+
+    public User withProfile(String displayName, String avatarUrl, String bio, String bannerColor) {
+        return new User(id, email, passwordHash, displayName, avatarUrl, bio, bannerColor);
+    }
+
+    public User withPasswordHash(String newPasswordHash) {
+        return new User(id, email, newPasswordHash, displayName, avatarUrl, bio, bannerColor);
     }
 }

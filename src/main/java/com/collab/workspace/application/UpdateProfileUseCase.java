@@ -16,4 +16,11 @@ public final class UpdateProfileUseCase {
         User user = users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
         return users.save(user.withProfile(displayName, avatarUrl));
     }
+
+    public User execute(Long userId, String displayName, String avatarUrl, String bio, String bannerColor) {
+        User user = users.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+        String cleanBio = (bio == null || bio.isBlank()) ? null : bio.trim();
+        String cleanBanner = (bannerColor == null || bannerColor.isBlank()) ? null : bannerColor.trim();
+        return users.save(user.withProfile(displayName, avatarUrl, cleanBio, cleanBanner));
+    }
 }

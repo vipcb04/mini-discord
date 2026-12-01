@@ -20,9 +20,15 @@ public class UserDirectoryController {
     @GetMapping("/directory")
     public List<UserSummary> directory() {
         return listUsers.execute().stream()
-                .map(u -> new UserSummary(u.id().toString(), u.displayName(), u.avatarUrl()))
+                .map(u -> new UserSummary(u.id().toString(), u.displayName(), u.avatarUrl(), u.bio(), u.bannerColor()))
                 .toList();
     }
 
-    public record UserSummary(String userId, String displayName, String avatarUrl) {}
+    public record UserSummary(
+            String userId,
+            String displayName,
+            String avatarUrl,
+            String bio,
+            String bannerColor
+    ) {}
 }
