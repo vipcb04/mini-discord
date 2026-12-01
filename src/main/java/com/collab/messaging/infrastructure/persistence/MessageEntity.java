@@ -36,6 +36,9 @@ public class MessageEntity {
     private boolean edited;
 
     @Column(nullable = false)
+    private boolean pinned;
+
+    @Column(nullable = false)
     private Instant createdAt;
 
     @Column(nullable = false)

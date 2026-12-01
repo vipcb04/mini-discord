@@ -42,6 +42,7 @@ public final class MessageDtos {
             String rawContent,
             String renderedContent,
             boolean edited,
+            boolean pinned,
             Instant createdAt,
             Instant updatedAt,
             List<ReactionDto> reactions
@@ -54,6 +55,7 @@ public final class MessageDtos {
                     message.rawContent(),
                     message.renderedContent(),
                     message.edited(),
+                    message.pinned(),
                     message.createdAt(),
                     message.updatedAt(),
                     message.reactions().stream()

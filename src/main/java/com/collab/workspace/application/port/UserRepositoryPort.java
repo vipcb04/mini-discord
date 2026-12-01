@@ -10,4 +10,8 @@ public interface UserRepositoryPort {
     Optional<User> findById(Long id);
 
     User save(User user);
+
+    default java.util.List<User> findAll() {
+        return java.util.List.of();
+    }
 }

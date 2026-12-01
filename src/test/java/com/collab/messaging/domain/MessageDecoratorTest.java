@@ -18,4 +18,10 @@ class MessageDecoratorTest {
         String rendered = MessageDecoratorPipeline.render("Normal message", false);
         assertThat(rendered).isEqualTo("Normal message");
     }
+
+    @Test
+    void formatsMarkdownBoldItalicStrikeAndInlineCode() {
+        String rendered = MessageDecoratorPipeline.render("**bold** *italic* ~~old~~ `mvn test`", false);
+        assertThat(rendered).isEqualTo("[[BOLD:bold]] [[ITALIC:italic]] [[STRIKE:old]] [[CODE:mvn test]]");
+    }
 }

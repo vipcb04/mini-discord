@@ -32,6 +32,7 @@ public class MessageRepositoryAdapter implements MessageRepositoryPort {
                     .senderId(message.senderId())
                     .content(message.content())
                     .edited(message.edited())
+                    .pinned(message.pinned())
                     .createdAt(message.createdAt())
                     .updatedAt(message.updatedAt())
                     .build();
@@ -40,6 +41,7 @@ public class MessageRepositoryAdapter implements MessageRepositoryPort {
         }
         existing.setContent(message.content());
         existing.setEdited(message.edited());
+        existing.setPinned(message.pinned());
         existing.setUpdatedAt(message.updatedAt());
         MessageEntity merged = entityManager.merge(existing);
         return toStored(merged);
@@ -64,6 +66,31 @@ public class MessageRepositoryAdapter implements MessageRepositoryPort {
             query.setParameter("beforeId", beforeId);
         }
         return query.getResultList().stream().map(this::toStored).toList();
+    }
+
+    @Override
+    public List<StoredMessage> findPinnedInChannel(Long channelId) {
+        return entityManager.createQuery(
+                        "SELECT m FROM MessageEntity m WHERE m.channelId = :channelId AND m.pinned = true ORDER BY m.id DESC",
+                        MessageEntity.class
+                )
+                .setParameter("channelId", channelId)
+                .setMaxResults(50)
+                .getResultList()
+                .stream()
+                .map(this::toStored)
+                .toList();
+    }
+
+    @Override
+    public Optional<StoredMessage> togglePin(Long messageId) {
+        MessageEntity entity = entityManager.find(MessageEntity.class, messageId);
+        if (entity == null) {
+            return Optional.empty();
+        }
+        entity.setPinned(!entity.isPinned());
+        MessageEntity merged = entityManager.merge(entity);
+        return Optional.of(toStored(merged));
     }
 
     @Override
@@ -148,6 +175,7 @@ public class MessageRepositoryAdapter implements MessageRepositoryPort {
                 entity.getSenderId(),
                 entity.getContent(),
                 entity.isEdited(),
+                entity.isPinned(),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt()
         );

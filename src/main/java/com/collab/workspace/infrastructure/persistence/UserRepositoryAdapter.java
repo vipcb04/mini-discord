@@ -28,6 +28,11 @@ public class UserRepositoryAdapter implements UserRepositoryPort {
     }
 
     @Override
+    public java.util.List<User> findAll() {
+        return repository.findAll().stream().map(UserRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
     public User save(User user) {
         Instant createdAt = repository.findById(user.id())
                 .map(UserJpaEntity::getCreatedAt)

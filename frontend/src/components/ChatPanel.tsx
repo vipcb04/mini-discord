@@ -6,16 +6,16 @@ import {
   avatarBgColor,
   roleTextColor,
   useEngagementUiStore,
+  type DirectoryUser,
   type ServerMemberProfile,
 } from "../stores/engagementUiStore";
 import { useMessageStore } from "../stores/messageStore";
 import type { ApiEnvelope, ChatMessageDto } from "../types/messaging";
-import type { ChannelNodeDto } from "../types/workspace";
 
 const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "🔥", "🎉"] as const;
 
 const SLASH_COMMANDS = [
-  { cmd: "/clear 20", desc: "Xóa nhanh N tin nhắn gần nhất trong kênh (cần quyền Mod/Admin)" },
+  { cmd: "/clear 20", desc: "Xóa nhanh N tin nhắn gần nhất trong kênh" },
   { cmd: "/slowmode 10", desc: "Bật chế độ chậm (giây) chống spam trong kênh" },
   { cmd: "/undo-slowmode", desc: "Hoàn tác (undo) tốc độ Slowmode trước đó" },
   { cmd: "/mute @userId 300", desc: "Tắt tiếng 1 thành viên trong kênh" },
@@ -31,6 +31,8 @@ interface ParsedReply {
 
 const REPLY_PREFIX = /^\[\[REPLY:([^|]+)\|([^|]+)\|([^\]]+)\]\]\n?/;
 const UPLOAD_URL_REGEX = /(\/uploads\/[^\s\]]+\.(?:png|jpe?g|gif|webp))/gi;
+const TOKEN_REGEX =
+  /(\[\[SPOILER:.*?\]\]|\[\[MENTION:\d+\]\]|\[\[CODE:.*?\]\]|\[\[BOLD:.*?\]\]|\[\[STRIKE:.*?\]\]|\[\[ITALIC:.*?\]\])/g;
 
 function parseReply(text: string): ParsedReply | null {
   const match = text.match(REPLY_PREFIX);
@@ -53,13 +55,23 @@ function extractImageUrls(text: string): string[] {
   return found;
 }
 
+function formatDateDivider(iso: string): string {
+  return new Date(iso).toLocaleDateString("vi-VN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
 function DecoratedContent({
   text,
   membersById,
+  directoryById,
   onPreviewImage,
 }: {
   text: string;
   membersById: Record<string, ServerMemberProfile>;
+  directoryById: Record<string, DirectoryUser>;
   onPreviewImage: (url: string) => void;
 }) {
   const [revealed, setRevealed] = useState<Record<number, boolean>>({});
@@ -71,12 +83,13 @@ function DecoratedContent({
       .replace(new RegExp(UPLOAD_URL_REGEX.source, "gi"), "")
       .trim();
   }, [text, images]);
-  const tokens = cleanedText ? cleanedText.split(/(\[\[SPOILER:.*?\]\]|\[\[MENTION:\d+\]\])/g) : [];
+
+  const tokens = cleanedText ? cleanedText.split(TOKEN_REGEX) : [];
 
   return (
     <div>
       {tokens.length > 0 && (
-        <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.375rem] text-[#dbdee1]">
+        <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.4rem] text-[#dbdee1]">
           {tokens.map((part, idx) => {
             if (part.startsWith("[[SPOILER:") && part.endsWith("]]")) {
               const secret = part.slice(10, -2);
@@ -85,8 +98,8 @@ function DecoratedContent({
                 <button
                   className={`mx-0.5 rounded px-1.5 py-0.5 text-sm transition ${
                     isShown
-                      ? "bg-[#43464d] text-[#f2f3f5]"
-                      : "bg-[#1e1f22] text-transparent hover:bg-[#232428]"
+                      ? "bg-[#35373c] text-[#f2f3f5]"
+                      : "bg-[#111214] text-transparent hover:bg-[#1e1f22]"
                   }`}
                   key={idx}
                   onClick={() => setRevealed((prev) => ({ ...prev, [idx]: !prev[idx] }))}
@@ -99,7 +112,7 @@ function DecoratedContent({
             }
             if (part.startsWith("[[MENTION:") && part.endsWith("]]")) {
               const uid = part.slice(10, -2);
-              const name = membersById[uid]?.displayName ?? `User #${uid}`;
+              const name = membersById[uid]?.displayName ?? directoryById[uid]?.displayName ?? `User #${uid}`;
               return (
                 <span
                   className="mx-0.5 rounded bg-[#5865f2]/30 px-1 py-0.5 font-medium text-[#c9cdfb] hover:bg-[#5865f2] hover:text-white"
@@ -107,6 +120,37 @@ function DecoratedContent({
                 >
                   @{name}
                 </span>
+              );
+            }
+            if (part.startsWith("[[CODE:") && part.endsWith("]]")) {
+              return (
+                <code
+                  className="mx-0.5 rounded border border-white/10 bg-[#2b2d31] px-1.5 py-0.5 font-mono text-[13px] text-[#e3e5e8]"
+                  key={idx}
+                >
+                  {part.slice(7, -2)}
+                </code>
+              );
+            }
+            if (part.startsWith("[[BOLD:") && part.endsWith("]]")) {
+              return (
+                <strong className="font-bold text-white" key={idx}>
+                  {part.slice(7, -2)}
+                </strong>
+              );
+            }
+            if (part.startsWith("[[STRIKE:") && part.endsWith("]]")) {
+              return (
+                <del className="text-[#949ba4]" key={idx}>
+                  {part.slice(9, -2)}
+                </del>
+              );
+            }
+            if (part.startsWith("[[ITALIC:") && part.endsWith("]]")) {
+              return (
+                <em className="italic" key={idx}>
+                  {part.slice(9, -2)}
+                </em>
               );
             }
             return <span key={idx}>{part}</span>;
@@ -118,7 +162,7 @@ function DecoratedContent({
         <div className={`${tokens.length > 0 ? "mt-2" : "mt-1"} flex flex-wrap gap-2`}>
           {images.map((url) => (
             <button
-              className="group/img relative overflow-hidden rounded-lg border border-white/10 bg-[#1e1f22]"
+              className="group/img relative overflow-hidden rounded-lg border border-white/10 bg-[#121214]"
               key={url}
               onClick={() => onPreviewImage(url)}
               type="button"
@@ -142,6 +186,7 @@ function MessageRow({
   compact,
   currentUserId,
   membersById,
+  directoryById,
   onReply,
   onPreviewImage,
 }: {
@@ -150,10 +195,12 @@ function MessageRow({
   compact: boolean;
   currentUserId: string;
   membersById: Record<string, ServerMemberProfile>;
+  directoryById: Record<string, DirectoryUser>;
   onReply: (message: ChatMessageDto, authorName: string) => void;
   onPreviewImage: (url: string) => void;
 }) {
   const editMessage = useMessageStore((s) => s.editMessage);
+  const togglePin = useMessageStore((s) => s.togglePin);
   const deleteMessage = useMessageStore((s) => s.deleteMessage);
   const toggleReaction = useMessageStore((s) => s.toggleReaction);
 
@@ -163,14 +210,17 @@ function MessageRow({
 
   const isOwn = message.senderId === currentUserId;
   const profile = membersById[message.senderId];
-  const authorName = profile?.displayName ?? (isOwn ? "Bạn" : `User #${message.senderId}`);
+  const dirUser = directoryById[message.senderId];
+  const authorName =
+    profile?.displayName ?? dirUser?.displayName ?? (isOwn ? "Bạn" : `User #${message.senderId}`);
+  const avatarUrl = profile?.avatarUrl ?? dirUser?.avatarUrl ?? null;
   const roleName = profile?.roleName;
   const initial = authorName.slice(0, 1).toUpperCase();
 
   const renderedOrRaw = message.renderedContent || message.rawContent;
   const reply = useMemo(() => parseReply(renderedOrRaw), [renderedOrRaw]);
   const displayText = reply ? reply.body : renderedOrRaw;
-  const showFullHeader = !compact || !!reply;
+  const showFullHeader = !compact || !!reply || !!message.pinned;
 
   const saveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -186,11 +236,10 @@ function MessageRow({
 
   return (
     <article
-      className={`group relative rounded px-4 transition hover:bg-[#2e3035] ${
+      className={`group relative px-4 transition hover:bg-white/[0.025] ${
         showFullHeader ? "mt-3.5 py-1" : "py-0.5"
       }`}
     >
-      {/* Reply Quote Line (Discord Style) */}
       {reply && (
         <div className="mb-1 flex items-center gap-2 pl-5 text-xs text-[#949ba4]">
           <span className="h-3 w-6 rounded-tl-md border-l-2 border-t-2 border-[#4e5058]" />
@@ -199,12 +248,12 @@ function MessageRow({
         </div>
       )}
 
-      {/* Floating Hover Action Toolbar (Top Right) */}
+      {/* Floating Hover Action Toolbar matching Discord Screenshot 2 */}
       {!editing && (
-        <div className="absolute -top-3.5 right-4 z-10 hidden items-center gap-0.5 rounded-md border border-black/40 bg-[#2b2d31] p-0.5 shadow-lg group-hover:flex">
+        <div className="absolute -top-4 right-4 z-10 hidden items-center gap-0.5 rounded-lg border border-white/10 bg-[#1e1f22] p-0.5 shadow-xl group-hover:flex">
           {QUICK_EMOJIS.slice(0, 3).map((emoji) => (
             <button
-              className="grid h-7 w-7 place-items-center rounded text-sm hover:bg-[#404249]"
+              className="grid h-7 w-7 place-items-center rounded text-sm hover:bg-[#35373c]"
               key={emoji}
               onClick={() => void toggleReaction(channelId, message.id, emoji)}
               title={`Thả ${emoji}`}
@@ -215,7 +264,7 @@ function MessageRow({
           ))}
           <div className="relative">
             <button
-              className="grid h-7 w-7 place-items-center rounded text-xs text-[#b5bac1] hover:bg-[#404249] hover:text-white"
+              className="grid h-7 w-7 place-items-center rounded text-xs text-[#b5bac1] hover:bg-[#35373c] hover:text-white"
               onClick={() => setEmojiMenuOpen((o) => !o)}
               title="Thêm emoji"
               type="button"
@@ -223,10 +272,10 @@ function MessageRow({
               ☺+
             </button>
             {emojiMenuOpen && (
-              <div className="absolute right-0 top-8 z-20 flex gap-1 rounded-lg border border-black/40 bg-[#1e1f22] p-1.5 shadow-xl">
+              <div className="absolute right-0 top-8 z-20 flex gap-1 rounded-lg border border-white/10 bg-[#121214] p-1.5 shadow-2xl">
                 {QUICK_EMOJIS.map((emoji) => (
                   <button
-                    className="grid h-7 w-7 place-items-center rounded text-base hover:bg-[#404249]"
+                    className="grid h-7 w-7 place-items-center rounded text-base hover:bg-[#35373c]"
                     key={emoji}
                     onClick={() => {
                       void toggleReaction(channelId, message.id, emoji);
@@ -241,16 +290,26 @@ function MessageRow({
             )}
           </div>
           <button
-            className="rounded px-2 py-1 text-xs text-[#b5bac1] hover:bg-[#404249] hover:text-white"
+            className={`rounded px-2 py-1 text-xs hover:bg-[#35373c] ${
+              message.pinned ? "text-amber-300" : "text-[#b5bac1] hover:text-white"
+            }`}
+            onClick={() => void togglePin(channelId, message.id)}
+            title={message.pinned ? "Bỏ ghim tin nhắn" : "Ghim tin nhắn"}
+            type="button"
+          >
+            📌
+          </button>
+          <button
+            className="rounded px-2 py-1 text-xs text-[#b5bac1] hover:bg-[#35373c] hover:text-white"
             onClick={() => onReply(message, authorName)}
-            title="Trả lời tin nhắn này"
+            title="Trả lời"
             type="button"
           >
             ↩
           </button>
           {isOwn && (
             <button
-              className="rounded px-2 py-1 text-xs text-[#b5bac1] hover:bg-[#404249] hover:text-white"
+              className="rounded px-2 py-1 text-xs text-[#b5bac1] hover:bg-[#35373c] hover:text-white"
               onClick={() => {
                 setDraft(message.rawContent);
                 setEditing(true);
@@ -264,7 +323,7 @@ function MessageRow({
           <button
             className="rounded px-2 py-1 text-xs text-[#f23f43] hover:bg-[#f23f43]/15"
             onClick={() => void deleteMessage(channelId, message.id)}
-            title="Xóa tin nhắn"
+            title="Xóa"
             type="button"
           >
             🗑
@@ -273,13 +332,12 @@ function MessageRow({
       )}
 
       <div className="flex items-start gap-3.5">
-        {/* Left Avatar Gutter */}
         {showFullHeader ? (
-          profile?.avatarUrl ? (
+          avatarUrl ? (
             <img
               alt={authorName}
               className="mt-0.5 h-10 w-10 shrink-0 rounded-full object-cover"
-              src={profile.avatarUrl}
+              src={avatarUrl}
             />
           ) : (
             <span
@@ -296,7 +354,6 @@ function MessageRow({
           </span>
         )}
 
-        {/* Message Body */}
         <div className="min-w-0 flex-1">
           {showFullHeader && (
             <div className="mb-0.5 flex items-baseline gap-2">
@@ -309,6 +366,11 @@ function MessageRow({
                 </span>
               )}
               <span className="text-[11px] text-[#949ba4]">{formattedTime}</span>
+              {message.pinned && (
+                <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                  📌 Đã ghim
+                </span>
+              )}
             </div>
           )}
 
@@ -336,13 +398,13 @@ function MessageRow({
             </form>
           ) : (
             <DecoratedContent
+              directoryById={directoryById}
               membersById={membersById}
               onPreviewImage={onPreviewImage}
               text={displayText}
             />
           )}
 
-          {/* Reaction Pills */}
           {message.reactions.length > 0 && (
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               {message.reactions.map((r) => (
@@ -350,7 +412,7 @@ function MessageRow({
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-xs font-medium transition ${
                     r.reactedByMe
                       ? "border-[#5865f2] bg-[#5865f2]/20 text-[#dee0fc]"
-                      : "border-white/10 bg-[#2b2d31] text-[#b5bac1] hover:border-white/25"
+                      : "border-white/10 bg-[#222327] text-[#b5bac1] hover:border-white/25"
                   }`}
                   key={r.emoji}
                   onClick={() => void toggleReaction(channelId, message.id, r.emoji)}
@@ -368,11 +430,18 @@ function MessageRow({
   );
 }
 
-export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
+interface ChatPanelProps {
+  channelId: string;
+  channelName: string;
+  isDm?: boolean;
+}
+
+export function ChatPanel({ channelId, channelName, isDm = false }: ChatPanelProps) {
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const members = useEngagementUiStore((s) => s.members);
   const membersById = useEngagementUiStore((s) => s.membersById);
+  const directoryById = useEngagementUiStore((s) => s.directoryById);
   const fetchNodeHealth = useEngagementUiStore((s) => s.fetchNodeHealth);
 
   const messages = useMessageStore((s) => s.messages);
@@ -403,19 +472,19 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
   const lastTypingSentRef = useRef<number>(0);
 
   useEffect(() => {
-    void loadHistory(channel.id);
+    void loadHistory(channelId);
     setReplyTarget(null);
-  }, [channel.id, loadHistory]);
+  }, [channelId, loadHistory]);
 
   useEffect(() => {
     if (!token) return;
-    return connectChannelChat(channel.id, token, applyRealtimePacket, (nextStatus) => {
+    return connectChannelChat(channelId, token, applyRealtimePacket, (nextStatus) => {
       setWsStatus(nextStatus);
       if (nextStatus === "connected") {
         void fetchNodeHealth();
       }
     });
-  }, [channel.id, token, applyRealtimePacket, fetchNodeHealth]);
+  }, [channelId, token, applyRealtimePacket, fetchNodeHealth]);
 
   useEffect(() => {
     const timer = window.setInterval(() => pruneExpiredTyping(), 1500);
@@ -426,15 +495,14 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
-  // Slash Command & @Mention autocomplete state
-  const showSlashPopup = input.startsWith("/") && !input.includes(" ");
+  const showSlashPopup = !isDm && input.startsWith("/") && !input.includes(" ");
   const filteredSlash = useMemo(() => {
     if (!showSlashPopup) return [];
     const q = input.toLowerCase();
     return SLASH_COMMANDS.filter((item) => item.cmd.toLowerCase().startsWith(q));
   }, [input, showSlashPopup]);
 
-  const mentionMatch = input.match(/(?:^|\s)@([^\s]*)$/);
+  const mentionMatch = !isDm ? input.match(/(?:^|\s)@([^\s]*)$/) : null;
   const filteredMembers = useMemo(() => {
     if (!mentionMatch || showSlashPopup) return [];
     const q = mentionMatch[1].toLowerCase();
@@ -452,12 +520,8 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
     const now = Date.now();
     if (val.trim() && !val.startsWith("/") && now - lastTypingSentRef.current > 2500) {
       lastTypingSentRef.current = now;
-      void sendTyping(channel.id, user?.displayName ?? "Ai đó");
+      void sendTyping(channelId, user?.displayName ?? "Ai đó");
     }
-  };
-
-  const insertMention = (member: ServerMemberProfile) => {
-    setInput((prev) => prev.replace(/@([^\s]*)$/, `@${member.userId} `));
   };
 
   const handleUploadFile = async (selectedFile: File) => {
@@ -465,16 +529,16 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
     try {
       const formData = new FormData();
       formData.append("file", selectedFile);
-      formData.append("channelId", channel.id);
+      formData.append("channelId", channelId);
       const res = await http.post<ApiEnvelope<{ fileName: string; publicUrl: string }>>(
         "/engagement/attachments",
         formData,
         { headers: { "Content-Type": "multipart/form-data" } },
       );
       const uploaded = res.data.data;
-      await sendMessage(channel.id, `📎 ${uploaded.fileName}\n${uploaded.publicUrl}`);
+      await sendMessage(channelId, `📎 ${uploaded.fileName}\n${uploaded.publicUrl}`);
     } catch {
-      // Handled via store error
+      // Handled via store
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -491,7 +555,7 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
       payload = `[[REPLY:${replyTarget.id}|${replyTarget.author}|${cleanSnippet}]]\n${trimmed}`;
     }
     try {
-      await sendMessage(channel.id, payload);
+      await sendMessage(channelId, payload);
       setInput("");
       setReplyTarget(null);
     } catch {
@@ -500,15 +564,13 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
   };
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col bg-[#313338]">
-      {/* Reconnecting Banner */}
+    <div className="relative flex min-h-0 flex-1 flex-col bg-[#1a1a1e]">
       {wsStatus !== "connected" && (
         <div className="bg-amber-500/20 px-4 py-1 text-center text-xs font-medium text-amber-200">
-          Đang đồng bộ lại kết nối WebSocket đa node (Failover)...
+          Đang đồng bộ lại kết nối WebSocket đa node...
         </div>
       )}
 
-      {/* Moderation / Slash Command Feedback Banner */}
       {(error || systemNotice) && (
         <div
           className={`mx-4 mt-3 flex items-center justify-between rounded-lg border px-4 py-2 text-xs ${
@@ -524,7 +586,7 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
         </div>
       )}
 
-      {/* Message Stream (Snowflake Cursor Pagination) */}
+      {/* Message List */}
       <div className="flex-1 overflow-y-auto py-4">
         {hasMore && (
           <div className="mb-4 flex justify-center">
@@ -543,42 +605,58 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
           <p className="py-12 text-center text-sm text-[#949ba4]">Đang tải lịch sử tin nhắn...</p>
         ) : messages.length === 0 ? (
           <div className="px-6 py-12">
-            <div className="mb-4 grid h-16 w-16 place-items-center rounded-full bg-[#404249] text-4xl font-bold text-white">
-              #
+            <div className="mb-4 grid h-16 w-16 place-items-center rounded-full bg-[#26262a] text-3xl font-bold text-white">
+              {isDm ? channelName.slice(0, 1).toUpperCase() : "#"}
             </div>
-            <h3 className="text-3xl font-extrabold text-white">Chào mừng đến #{channel.name}!</h3>
+            <h3 className="text-3xl font-extrabold text-white">
+              {isDm ? channelName : `Chào mừng đến #${channelName}!`}
+            </h3>
             <p className="mt-2 text-sm text-[#949ba4]">
-              Đây là khởi đầu của kênh #{channel.name}. Hãy gửi tin nhắn đầu tiên, gõ{" "}
-              <code className="rounded bg-[#2b2d31] px-1.5 py-0.5 text-slate-200">/</code> để dùng lệnh nhanh, hoặc{" "}
-              <code className="rounded bg-[#2b2d31] px-1.5 py-0.5 text-slate-200">@</code> để nhắc tên thành viên.
+              {isDm
+                ? `Đây là khởi đầu của lịch sử tin nhắn trực tiếp với ${channelName}.`
+                : `Bắt đầu trò chuyện trong #${channelName}. Hỗ trợ **in đậm**, *in nghiêng*, \`code\`, ||spoiler||, @nhắc tên và /lệnh.`}
             </p>
           </div>
         ) : (
           <div>
             {messages.map((msg, index) => {
               const prev = index > 0 ? messages[index - 1] : null;
+              const prevDay = prev ? formatDateDivider(prev.createdAt) : null;
+              const currDay = formatDateDivider(msg.createdAt);
+              const showDateDivider = prevDay !== currDay;
               const withinFiveMins =
+                !showDateDivider &&
                 prev != null &&
                 prev.senderId === msg.senderId &&
                 Math.abs(new Date(msg.createdAt).getTime() - new Date(prev.createdAt).getTime()) < 5 * 60 * 1000;
+
               return (
-                <MessageRow
-                  channelId={channel.id}
-                  compact={withinFiveMins}
-                  currentUserId={user?.userId ?? ""}
-                  key={msg.id}
-                  membersById={membersById}
-                  message={msg}
-                  onPreviewImage={setLightboxUrl}
-                  onReply={(targetMsg, authorName) => {
-                    const parsed = parseReply(targetMsg.rawContent);
-                    setReplyTarget({
-                      id: targetMsg.id,
-                      author: authorName,
-                      snippet: parsed ? parsed.body : targetMsg.rawContent,
-                    });
-                  }}
-                />
+                <div key={msg.id}>
+                  {showDateDivider && (
+                    <div className="my-4 flex items-center gap-3 px-4">
+                      <span className="h-px flex-1 bg-white/[0.07]" />
+                      <span className="text-[11px] font-semibold text-[#949ba4]">{currDay}</span>
+                      <span className="h-px flex-1 bg-white/[0.07]" />
+                    </div>
+                  )}
+                  <MessageRow
+                    channelId={channelId}
+                    compact={withinFiveMins}
+                    currentUserId={user?.userId ?? ""}
+                    directoryById={directoryById}
+                    membersById={membersById}
+                    message={msg}
+                    onPreviewImage={setLightboxUrl}
+                    onReply={(targetMsg, authorName) => {
+                      const parsed = parseReply(targetMsg.rawContent);
+                      setReplyTarget({
+                        id: targetMsg.id,
+                        author: authorName,
+                        snippet: parsed ? parsed.body : targetMsg.rawContent,
+                      });
+                    }}
+                  />
+                </div>
               );
             })}
           </div>
@@ -586,17 +664,16 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
         <div ref={bottomRef} />
       </div>
 
-      {/* Composer Area */}
-      <div className="relative shrink-0 px-4 pb-4 pt-1">
-        {/* Slash Command Autocomplete Popup */}
+      {/* Composer */}
+      <div className="relative shrink-0 px-4 pb-3 pt-1">
         {filteredSlash.length > 0 && (
-          <div className="absolute bottom-full left-4 right-4 z-30 mb-2 rounded-lg border border-black/40 bg-[#2b2d31] p-2 shadow-2xl">
+          <div className="absolute bottom-full left-4 right-4 z-30 mb-2 rounded-lg border border-white/10 bg-[#121214] p-2 shadow-2xl">
             <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#949ba4]">
-              Slash Commands (Command Pattern)
+              Slash Commands
             </p>
             {filteredSlash.map((item) => (
               <button
-                className="flex w-full items-center justify-between rounded px-2.5 py-2 text-left text-sm hover:bg-[#404249]"
+                className="flex w-full items-center justify-between rounded px-2.5 py-2 text-left text-sm hover:bg-[#26262a]"
                 key={item.cmd}
                 onClick={() => setInput(item.cmd)}
                 type="button"
@@ -608,17 +685,16 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
           </div>
         )}
 
-        {/* @Mention Autocomplete Popup */}
         {filteredMembers.length > 0 && (
-          <div className="absolute bottom-full left-4 right-4 z-30 mb-2 rounded-lg border border-black/40 bg-[#2b2d31] p-2 shadow-2xl">
+          <div className="absolute bottom-full left-4 right-4 z-30 mb-2 rounded-lg border border-white/10 bg-[#121214] p-2 shadow-2xl">
             <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#949ba4]">
               Nhắc tên thành viên
             </p>
             {filteredMembers.map((m) => (
               <button
-                className="flex w-full items-center gap-2.5 rounded px-2.5 py-1.5 text-left hover:bg-[#404249]"
+                className="flex w-full items-center gap-2.5 rounded px-2.5 py-1.5 text-left hover:bg-[#26262a]"
                 key={m.userId}
-                onClick={() => insertMention(m)}
+                onClick={() => setInput((prev) => prev.replace(/@([^\s]*)$/, `@${m.userId} `))}
                 type="button"
               >
                 <span
@@ -635,26 +711,20 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
           </div>
         )}
 
-        {/* Active Reply Banner */}
         {replyTarget && (
-          <div className="flex items-center justify-between rounded-t-lg bg-[#2b2d31] px-4 py-1.5 text-xs text-[#b5bac1]">
+          <div className="flex items-center justify-between rounded-t-xl border border-b-0 border-white/[0.07] bg-[#141417] px-4 py-1.5 text-xs text-[#b5bac1]">
             <span className="truncate">
               Đang trả lời <strong className="text-white">{replyTarget.author}</strong>:{" "}
               <span className="opacity-75">{replyTarget.snippet}</span>
             </span>
-            <button
-              className="ml-3 text-[#949ba4] hover:text-white"
-              onClick={() => setReplyTarget(null)}
-              type="button"
-            >
+            <button className="ml-3 text-[#949ba4] hover:text-white" onClick={() => setReplyTarget(null)} type="button">
               ✕
             </button>
           </div>
         )}
 
-        {/* Discord Rounded Pill Composer (#383A40) */}
         <form
-          className={`flex items-center gap-2 bg-[#383a40] px-3 py-2 ${
+          className={`flex items-center gap-2 border border-white/[0.07] bg-[#222327] px-3 py-2 ${
             replyTarget ? "rounded-b-xl" : "rounded-xl"
           }`}
           onSubmit={(e) => void handleSubmit(e)}
@@ -670,7 +740,7 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
             type="file"
           />
           <button
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#b5bac1] text-base font-bold text-[#383a40] transition hover:bg-white"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#b5bac1] text-base font-bold text-[#222327] transition hover:bg-white"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
             title="Đính kèm ảnh / tệp tin"
@@ -680,11 +750,11 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
           </button>
 
           <input
-            className="min-w-0 flex-1 bg-transparent text-[15px] text-[#f2f3f5] placeholder-[#949ba4] outline-none"
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-[#f2f3f5] placeholder-[#72767d] outline-none"
             disabled={sending}
             maxLength={2000}
             onChange={(e) => handleInputChange(e.target.value)}
-            placeholder={`Nhắn tin tới #${channel.name} (gõ / lệnh, @ nhắc tên, ||spoiler||)`}
+            placeholder={isDm ? `Nhắn @${channelName}` : `Nhắn #${channelName}`}
             value={input}
           />
 
@@ -698,10 +768,10 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
               ☺
             </button>
             {composerEmojiOpen && (
-              <div className="absolute bottom-10 right-0 z-30 flex gap-1 rounded-lg border border-black/40 bg-[#1e1f22] p-2 shadow-2xl">
+              <div className="absolute bottom-10 right-0 z-30 flex gap-1 rounded-lg border border-white/10 bg-[#121214] p-2 shadow-2xl">
                 {QUICK_EMOJIS.map((emoji) => (
                   <button
-                    className="grid h-8 w-8 place-items-center rounded text-lg hover:bg-[#404249]"
+                    className="grid h-8 w-8 place-items-center rounded text-lg hover:bg-[#26262a]"
                     key={emoji}
                     onClick={() => {
                       setInput((prev) => prev + emoji);
@@ -725,7 +795,6 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
           </button>
         </form>
 
-        {/* Live Typing Indicator Bar */}
         <div className="mt-1 h-4 px-1 text-xs text-[#b5bac1]">
           {activeTypers.length > 0 && (
             <span className="inline-flex items-center gap-1.5">
@@ -740,10 +809,9 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
         </div>
       </div>
 
-      {/* Fullscreen Image Lightbox */}
       {lightboxUrl && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-6 backdrop-blur-sm"
           onClick={() => setLightboxUrl(null)}
         >
           <img

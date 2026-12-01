@@ -86,8 +86,8 @@ export function ChannelSidebar({
   };
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col bg-[#2b2d31]">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-black/30 px-4 shadow-sm">
+    <aside className="flex w-60 shrink-0 flex-col border-r border-white/[0.05] bg-[#121214]">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.05] px-4">
         <h1 className="truncate text-[15px] font-bold text-white">{server?.name ?? "Mini Discord"}</h1>
         {server?.admin && (
           <div className="flex items-center gap-1">

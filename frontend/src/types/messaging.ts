@@ -11,6 +11,7 @@ export interface ChatMessageDto {
   rawContent: string;
   renderedContent: string;
   edited: boolean;
+  pinned?: boolean;
   createdAt: string;
   updatedAt: string;
   reactions: ReactionDto[];

@@ -40,6 +40,29 @@ public class MessageController {
         return ApiResponse.ok(MessageDtos.CursorPageResponse.from(page));
     }
 
+    @GetMapping("/pinned")
+    public ApiResponse<List<MessageDtos.MessageResponse>> getPinned(
+            @PathVariable Long channelId,
+            Principal principal
+    ) {
+        Long userId = requireUserId(principal);
+        List<MessageDtos.MessageResponse> pinned = queryService.getPinnedMessages(channelId, userId).stream()
+                .map(MessageDtos.MessageResponse::from)
+                .toList();
+        return ApiResponse.ok(pinned);
+    }
+
+    @PostMapping("/{messageId}/pin")
+    public ApiResponse<MessageDtos.MessageResponse> togglePin(
+            @PathVariable Long channelId,
+            @PathVariable Long messageId,
+            Principal principal
+    ) {
+        Long userId = requireUserId(principal);
+        Message updated = commandService.togglePin(channelId, messageId, userId);
+        return ApiResponse.ok(MessageDtos.MessageResponse.from(updated));
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<MessageDtos.SendMessageResponse> sendMessage(

@@ -1,9 +1,11 @@
 package com.collab.messaging.application;
 
+import com.collab.messaging.application.port.DmRepositoryPort;
 import com.collab.messaging.application.port.MessageRepositoryPort;
 import com.collab.messaging.application.port.MessagingEventPublisherPort;
 import com.collab.messaging.application.port.ModerationStatePort;
 import com.collab.messaging.application.port.RealtimeBroadcastPort;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.collab.messaging.domain.Message;
 import com.collab.messaging.domain.MessagingDomainException;
 import com.collab.messaging.domain.ModerationHandler;
@@ -49,6 +51,26 @@ public class MessageCommandService {
     private final SnowflakeIdGenerator snowflakeIdGenerator;
     private final List<String> bannedWords;
     private final CommandInvoker commandInvoker;
+    private DmRepositoryPort dmRepository;
+
+    @Autowired(required = false)
+    public void setDmRepository(DmRepositoryPort dmRepository) {
+        this.dmRepository = dmRepository;
+    }
+
+    private boolean isDmChannel(Long channelId) {
+        return dmRepository != null && dmRepository.findById(channelId).isPresent();
+    }
+
+    private boolean hasChannelOrDmPermission(Long userId, Long channelId, PermissionBit bit) {
+        if (dmRepository != null) {
+            var dm = dmRepository.findById(channelId);
+            if (dm.isPresent()) {
+                return dm.get().hasParticipant(userId);
+            }
+        }
+        return permissionQuery.hasPermission(userId, channelId, bit);
+    }
 
     public MessageCommandService(
             MessageRepositoryPort messageRepository,
@@ -73,8 +95,9 @@ public class MessageCommandService {
 
     @Transactional
     public SendOutcome sendOrExecuteCommand(Long channelId, Long userId, String rawContent) {
-        WorkspaceQueryPort.ChannelMetadata channelInfo = workspaceQuery.getChannelInfo(channelId);
-        Long serverId = channelInfo != null ? channelInfo.serverId() : 1L;
+        boolean dmMode = isDmChannel(channelId);
+        WorkspaceQueryPort.ChannelMetadata channelInfo = dmMode ? null : workspaceQuery.getChannelInfo(channelId);
+        Long serverId = channelInfo != null ? channelInfo.serverId() : 0L;
         int defaultSlowmode = channelInfo != null ? channelInfo.slowmodeSeconds() : 0;
 
         // 1. Slash Command path (GoF Command Pattern)
@@ -227,7 +250,7 @@ public class MessageCommandService {
                 .filter(m -> m.channelId().equals(channelId))
                 .orElseThrow(() -> new MessagingDomainException("MESSAGE_NOT_FOUND", "Không tìm thấy tin nhắn."));
 
-        if (!permissionQuery.hasPermission(userId, channelId, PermissionBit.VIEW_CHANNEL)) {
+        if (!hasChannelOrDmPermission(userId, channelId, PermissionBit.VIEW_CHANNEL)) {
             throw new MessagingDomainException("FORBIDDEN", "Bạn không có quyền truy cập kênh này.");
         }
 
@@ -249,7 +272,7 @@ public class MessageCommandService {
     }
 
     public void broadcastTyping(Long channelId, Long userId, String displayName) {
-        if (!permissionQuery.hasPermission(userId, channelId, PermissionBit.VIEW_CHANNEL)) {
+        if (!hasChannelOrDmPermission(userId, channelId, PermissionBit.VIEW_CHANNEL)) {
             return;
         }
         String label = (displayName == null || displayName.isBlank()) ? ("User #" + userId) : displayName.trim();
@@ -264,6 +287,37 @@ public class MessageCommandService {
         ));
     }
 
+    @Transactional
+    public Message togglePin(Long channelId, Long messageId, Long userId) {
+        MessageRepositoryPort.StoredMessage existing = messageRepository.findById(messageId)
+                .filter(m -> m.channelId().equals(channelId))
+                .orElseThrow(() -> new MessagingDomainException("MESSAGE_NOT_FOUND", "Không tìm thấy tin nhắn."));
+
+        boolean allowed = existing.senderId().equals(userId)
+                || hasChannelOrDmPermission(userId, channelId, PermissionBit.MANAGE_MESSAGES);
+        if (!allowed) {
+            throw new MessagingDomainException("FORBIDDEN", "Bạn không có quyền ghim tin nhắn này.");
+        }
+
+        MessageRepositoryPort.StoredMessage updated = messageRepository.togglePin(messageId)
+                .orElseThrow(() -> new MessagingDomainException("MESSAGE_NOT_FOUND", "Không tìm thấy tin nhắn."));
+        List<Message.ReactionSummary> reactions = summarizeReactions(
+                messageRepository.findReactionsByMessageIds(List.of(messageId)).getOrDefault(messageId, List.of()),
+                userId
+        );
+        Message msg = new Message(
+                updated.id(), updated.channelId(), updated.senderId(),
+                updated.content(), MessageDecoratorPipeline.render(updated.content(), updated.edited()),
+                updated.edited(), updated.pinned(), updated.createdAt(), updated.updatedAt(), reactions
+        );
+        realtimeBroadcast.broadcastToChannel(channelId, new RealtimeBroadcastPort.RealtimePacket(
+                "MESSAGE_UPDATED",
+                channelId,
+                toBroadcastMap(msg)
+        ));
+        return msg;
+    }
+
     private ModerationHandler buildModerationChain(int defaultSlowmode) {
         ModerationHandler muteHandler = new MuteCheckHandler(moderationState::isUserMuted);
         ModerationHandler slowmodeHandler = new SlowmodeRateLimitHandler((chId, uId) -> {
@@ -272,7 +326,7 @@ public class MessageCommandService {
             return moderationState.checkAndRecordSlowmode(chId, uId, effective);
         });
         ModerationHandler permissionHandler = new PermissionCheckHandler(
-                (uId, chId) -> permissionQuery.hasPermission(uId, chId, PermissionBit.SEND_MESSAGE)
+                (uId, chId) -> hasChannelOrDmPermission(uId, chId, PermissionBit.SEND_MESSAGE)
         );
         ModerationHandler autoModHandler = new AutoModFilterHandler(bannedWords);
         ModerationHandler mentionHandler = new MentionParserHandler();
@@ -351,6 +405,7 @@ public class MessageCommandService {
                 "rawContent", message.rawContent(),
                 "renderedContent", message.renderedContent(),
                 "edited", message.edited(),
+                "pinned", message.pinned(),
                 "createdAt", message.createdAt().toString(),
                 "updatedAt", message.updatedAt().toString(),
                 "reactions", message.reactions().stream()

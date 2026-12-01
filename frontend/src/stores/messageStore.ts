@@ -27,6 +27,7 @@ interface MessageState {
   sendMessage: (channelId: string, content: string) => Promise<void>;
   sendTyping: (channelId: string, displayName: string) => Promise<void>;
   editMessage: (channelId: string, messageId: string, content: string) => Promise<void>;
+  togglePin: (channelId: string, messageId: string) => Promise<void>;
   deleteMessage: (channelId: string, messageId: string) => Promise<void>;
   toggleReaction: (channelId: string, messageId: string, emoji: string) => Promise<void>;
   applyRealtimePacket: (packet: RealtimePacket) => void;
@@ -156,6 +157,22 @@ export const useMessageStore = create<MessageState>((set, get) => ({
       const updated = res.data.data;
       set((state) => ({
         messages: state.messages.map((m) => (m.id === updated.id ? updated : m)),
+      }));
+    } catch (err) {
+      set({ error: extractError(err) });
+    }
+  },
+
+  togglePin: async (channelId, messageId) => {
+    set({ error: null });
+    try {
+      const res = await http.post<ApiEnvelope<ChatMessageDto>>(
+        `/channels/${channelId}/messages/${messageId}/pin`,
+      );
+      const updated = res.data.data;
+      set((state) => ({
+        messages: state.messages.map((m) => (m.id === updated.id ? updated : m)),
+        systemNotice: updated.pinned ? "📌 Đã ghim tin nhắn." : "Đã bỏ ghim tin nhắn.",
       }));
     } catch (err) {
       set({ error: extractError(err) });

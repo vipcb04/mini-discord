@@ -19,6 +19,14 @@ public interface MessageRepositoryPort {
      */
     List<StoredMessage> findChannelMessagesBefore(Long channelId, Long beforeId, int limit);
 
+    default List<StoredMessage> findPinnedInChannel(Long channelId) {
+        return List.of();
+    }
+
+    default Optional<StoredMessage> togglePin(Long messageId) {
+        return Optional.empty();
+    }
+
     void deleteById(Long messageId);
 
     int deleteLatestInChannel(Long channelId, int count);
@@ -36,9 +44,22 @@ public interface MessageRepositoryPort {
             Long senderId,
             String content,
             boolean edited,
+            boolean pinned,
             Instant createdAt,
             Instant updatedAt
-    ) {}
+    ) {
+        public StoredMessage(
+                Long id,
+                Long channelId,
+                Long senderId,
+                String content,
+                boolean edited,
+                Instant createdAt,
+                Instant updatedAt
+        ) {
+            this(id, channelId, senderId, content, edited, false, createdAt, updatedAt);
+        }
+    }
 
     record StoredReaction(
             Long messageId,

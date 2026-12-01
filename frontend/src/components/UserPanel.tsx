@@ -25,7 +25,7 @@ export function UserPanel({ activeChannelId, onOpenProfile, onSignOut }: UserPan
   const initial = (user?.displayName || "?").slice(0, 1).toUpperCase();
 
   return (
-    <div className="relative flex h-[54px] shrink-0 items-center justify-between gap-2 bg-[#232428] px-2.5">
+    <div className="relative mx-2 mb-2 flex h-[54px] shrink-0 items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#1a1a1e] px-2.5 shadow-lg">
       {menuOpen && (
         <div className="absolute bottom-14 left-2 z-40 w-56 rounded-lg border border-black/40 bg-[#111214] p-1.5 shadow-2xl">
           <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-muted">

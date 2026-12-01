@@ -25,9 +25,24 @@ export interface InboxNotification {
   receivedAt: string;
 }
 
+export interface DmConversationDto {
+  channelId: string;
+  peerUserId: string;
+  createdAt: string;
+}
+
+export interface DirectoryUser {
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+}
+
 interface EngagementUiState {
   members: ServerMemberProfile[];
   membersById: Record<string, ServerMemberProfile>;
+  directory: DirectoryUser[];
+  directoryById: Record<string, DirectoryUser>;
+  dms: DmConversationDto[];
   presenceByUserId: Record<string, PresenceStatus>;
   myStatus: PresenceStatus;
   notifications: InboxNotification[];
@@ -35,6 +50,9 @@ interface EngagementUiState {
   activeToast: InboxNotification | null;
   nodeInstanceId: string | null;
   fetchMembers: (serverId: string) => Promise<void>;
+  fetchDirectory: () => Promise<void>;
+  fetchDms: () => Promise<void>;
+  openOrCreateDm: (targetUserId: string) => Promise<DmConversationDto>;
   fetchPresence: () => Promise<void>;
   fetchNodeHealth: () => Promise<void>;
   setMyStatus: (status: PresenceStatus, channelId: string | null) => Promise<void>;
@@ -97,12 +115,46 @@ export const avatarBgColor = (seed: string): string => {
 export const useEngagementUiStore = create<EngagementUiState>((set, get) => ({
   members: [],
   membersById: {},
+  directory: [],
+  directoryById: {},
+  dms: [],
   presenceByUserId: {},
   myStatus: "ONLINE",
   notifications: [],
   unreadInboxCount: 0,
   activeToast: null,
   nodeInstanceId: null,
+
+  fetchDirectory: async () => {
+    try {
+      const res = await http.get<DirectoryUser[]>("/users/directory");
+      const list = Array.isArray(res.data) ? res.data : [];
+      const byId: Record<string, DirectoryUser> = {};
+      for (const u of list) byId[u.userId] = u;
+      set({ directory: list, directoryById: byId });
+    } catch {
+      // Ignore
+    }
+  },
+
+  fetchDms: async () => {
+    try {
+      const res = await http.get<ApiEnvelope<DmConversationDto[]>>("/dms");
+      set({ dms: res.data?.data ?? [] });
+    } catch {
+      // Ignore
+    }
+  },
+
+  openOrCreateDm: async (targetUserId) => {
+    const res = await http.post<ApiEnvelope<DmConversationDto>>(`/dms/${targetUserId}`);
+    const dm = res.data.data;
+    set((state) => {
+      const exists = state.dms.some((d) => d.channelId === dm.channelId);
+      return exists ? state : { dms: [dm, ...state.dms] };
+    });
+    return dm;
+  },
 
   fetchMembers: async (serverId) => {
     try {
