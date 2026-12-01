@@ -19,12 +19,39 @@ import java.util.UUID;
 
 @Service
 public class AttachmentService implements FileAttachmentPort {
-    private static final long MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
-    private static final Map<String, String> IMAGE_EXTENSIONS = Map.of(
-            "image/jpeg", ".jpg",
-            "image/png", ".png",
-            "image/gif", ".gif",
-            "image/webp", ".webp"
+    private static final long MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+    private static final Map<String, String> MIME_EXTENSIONS = Map.ofEntries(
+            Map.entry("image/jpeg", ".jpg"),
+            Map.entry("image/png", ".png"),
+            Map.entry("image/gif", ".gif"),
+            Map.entry("image/webp", ".webp"),
+            Map.entry("application/pdf", ".pdf"),
+            Map.entry("text/plain", ".txt"),
+            Map.entry("text/markdown", ".md"),
+            Map.entry("text/csv", ".csv"),
+            Map.entry("application/json", ".json"),
+            Map.entry("application/msword", ".doc"),
+            Map.entry("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ".docx"),
+            Map.entry("application/vnd.ms-excel", ".xls"),
+            Map.entry("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"),
+            Map.entry("application/vnd.ms-powerpoint", ".ppt"),
+            Map.entry("application/vnd.openxmlformats-officedocument.presentationml.presentation", ".pptx"),
+            Map.entry("application/zip", ".zip"),
+            Map.entry("application/x-zip-compressed", ".zip"),
+            Map.entry("application/vnd.rar", ".rar"),
+            Map.entry("application/x-rar-compressed", ".rar"),
+            Map.entry("application/x-7z-compressed", ".7z"),
+            Map.entry("audio/mpeg", ".mp3"),
+            Map.entry("audio/wav", ".wav"),
+            Map.entry("video/mp4", ".mp4"),
+            Map.entry("video/webm", ".webm")
+    );
+    private static final java.util.Set<String> ALLOWED_EXTENSIONS = java.util.Set.of(
+            ".jpg", ".jpeg", ".png", ".gif", ".webp",
+            ".pdf", ".txt", ".md", ".csv", ".json",
+            ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+            ".zip", ".rar", ".7z",
+            ".mp3", ".wav", ".mp4", ".webm"
     );
 
     private final AttachmentJpaRepository attachments;
@@ -46,15 +73,21 @@ public class AttachmentService implements FileAttachmentPort {
 
     public UploadedAttachment upload(Long uploaderId, Long channelId, MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("Chưa chọn tệp ảnh.");
+            throw new IllegalArgumentException("Chưa chọn tệp để tải lên.");
         }
-        if (file.getSize() > MAX_IMAGE_SIZE_BYTES) {
-            throw new IllegalArgumentException("Ảnh không được vượt quá 10 MB.");
+        if (file.getSize() > MAX_FILE_SIZE_BYTES) {
+            throw new IllegalArgumentException("Tệp đính kèm không được vượt quá 10 MB.");
         }
-        String contentType = file.getContentType();
-        String extension = IMAGE_EXTENSIONS.get(contentType == null ? "" : contentType.toLowerCase(Locale.ROOT));
+        String rawContentType = file.getContentType();
+        String contentType = (rawContentType == null || rawContentType.isBlank())
+                ? "application/octet-stream"
+                : rawContentType.toLowerCase(Locale.ROOT);
+        String originalName = safeFileName(file.getOriginalFilename());
+        String extension = resolveExtension(contentType, originalName);
         if (extension == null) {
-            throw new IllegalArgumentException("Chỉ chấp nhận ảnh JPEG, PNG, GIF hoặc WebP.");
+            throw new IllegalArgumentException(
+                    "Định dạng tệp không được hỗ trợ. Hỗ trợ: ảnh, PDF, Word, Excel, PowerPoint, TXT, CSV, ZIP/RAR, MP3/MP4."
+            );
         }
 
         String key = UUID.randomUUID() + extension;
@@ -62,7 +95,7 @@ public class AttachmentService implements FileAttachmentPort {
         try {
             publicUrl = storage.store(key, file.getInputStream(), contentType);
         } catch (IOException e) {
-            throw new IllegalStateException("Không thể đọc nội dung ảnh đã tải lên.", e);
+            throw new IllegalStateException("Không thể đọc nội dung tệp đã tải lên.", e);
         }
 
         long id = ids.nextId();
@@ -70,13 +103,28 @@ public class AttachmentService implements FileAttachmentPort {
                 .id(id)
                 .uploaderId(uploaderId)
                 .channelId(channelId)
-                .fileName(safeFileName(file.getOriginalFilename()))
+                .fileName(originalName)
                 .contentType(contentType)
                 .storageKey(key)
                 .createdAt(java.time.Instant.now())
                 .build();
         attachments.save(attachment);
         return new UploadedAttachment(id, attachment.getFileName(), contentType, publicUrl);
+    }
+
+    private String resolveExtension(String contentType, String fileName) {
+        String fromMime = MIME_EXTENSIONS.get(contentType);
+        if (fromMime != null) {
+            return fromMime;
+        }
+        int dotIdx = fileName.lastIndexOf('.');
+        if (dotIdx >= 0 && dotIdx < fileName.length() - 1) {
+            String ext = fileName.substring(dotIdx).toLowerCase(Locale.ROOT);
+            if (ALLOWED_EXTENSIONS.contains(ext)) {
+                return ext;
+            }
+        }
+        return null;
     }
 
     public void linkToMessage(Long attachmentId, Long messageId, Long userId) {

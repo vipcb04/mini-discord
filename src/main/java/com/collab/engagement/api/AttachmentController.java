@@ -1,10 +1,12 @@
 package com.collab.engagement.api;
 
 import com.collab.engagement.application.AttachmentService;
+import com.collab.messaging.application.port.DmRepositoryPort;
 import com.collab.shared.kernel.ApiResponse;
 import com.collab.shared.kernel.PermissionBit;
 import com.collab.workspace.application.PermissionQueryPort;
 import jakarta.validation.constraints.NotNull;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,6 +25,9 @@ public class AttachmentController {
     private final AttachmentService attachments;
     private final PermissionQueryPort permissions;
 
+    @Autowired(required = false)
+    private DmRepositoryPort dmRepository;
+
     public AttachmentController(AttachmentService attachments, PermissionQueryPort permissions) {
         this.attachments = attachments;
         this.permissions = permissions;
@@ -36,7 +41,9 @@ public class AttachmentController {
             Principal principal
     ) {
         Long userId = userId(principal);
-        if (!permissions.hasPermission(userId, channelId, PermissionBit.SEND_MESSAGE)) {
+        boolean isDmParticipant = dmRepository != null
+                && dmRepository.findById(channelId).map(dm -> dm.hasParticipant(userId)).orElse(false);
+        if (!isDmParticipant && !permissions.hasPermission(userId, channelId, PermissionBit.SEND_MESSAGE)) {
             throw new AccessDeniedException("Bạn không có quyền gửi tệp trong kênh này.");
         }
         return ApiResponse.ok(attachments.upload(userId, channelId, file));

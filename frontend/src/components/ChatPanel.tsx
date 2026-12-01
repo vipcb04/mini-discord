@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { http } from "../lib/api/http";
+import { errorMessage, http } from "../lib/api/http";
 import { connectChannelChat } from "../lib/ws/chatClient";
 import { useAuthStore } from "../stores/authStore";
 import {
@@ -30,9 +30,17 @@ interface ParsedReply {
 }
 
 const REPLY_PREFIX = /^\[\[REPLY:([^|]+)\|([^|]+)\|([^\]]+)\]\]\n?/;
-const UPLOAD_URL_REGEX = /(\/uploads\/[^\s\]]+\.(?:png|jpe?g|gif|webp))/gi;
+const IMAGE_UPLOAD_REGEX = /(\/uploads\/[^\s\]]+\.(?:png|jpe?g|gif|webp))/gi;
+const ANY_UPLOAD_REGEX = /(?:📎\s*([^\n]+)\n)?(\/uploads\/[^\s\]]+\.[a-z0-9]+)/gi;
 const TOKEN_REGEX =
   /(\[\[SPOILER:.*?\]\]|\[\[MENTION:\d+\]\]|\[\[CODE:.*?\]\]|\[\[BOLD:.*?\]\]|\[\[STRIKE:.*?\]\]|\[\[ITALIC:.*?\]\])/g;
+
+interface FileAttachmentItem {
+  url: string;
+  name: string;
+  ext: string;
+  isImage: boolean;
+}
 
 function parseReply(text: string): ParsedReply | null {
   const match = text.match(REPLY_PREFIX);
@@ -45,14 +53,34 @@ function parseReply(text: string): ParsedReply | null {
   };
 }
 
-function extractImageUrls(text: string): string[] {
-  const found: string[] = [];
+function extractAttachments(text: string): FileAttachmentItem[] {
+  const found: FileAttachmentItem[] = [];
+  const seen = new Set<string>();
+  const regex = new RegExp(ANY_UPLOAD_REGEX.source, "gi");
   let m: RegExpExecArray | null;
-  const regex = new RegExp(UPLOAD_URL_REGEX.source, "gi");
   while ((m = regex.exec(text)) !== null) {
-    if (!found.includes(m[1])) found.push(m[1]);
+    const label = m[1]?.trim();
+    const url = m[2];
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const dotIdx = url.lastIndexOf(".");
+    const ext = dotIdx >= 0 ? url.slice(dotIdx + 1).toLowerCase() : "file";
+    const isImage = /^(?:png|jpe?g|gif|webp)$/i.test(ext);
+    const fallbackName = url.split("/").pop() ?? "attachment";
+    found.push({ url, name: label || fallbackName, ext, isImage });
   }
   return found;
+}
+
+function fileIconForExt(ext: string): string {
+  if (ext === "pdf") return "📕";
+  if (ext === "doc" || ext === "docx") return "📘";
+  if (ext === "xls" || ext === "xlsx" || ext === "csv") return "📊";
+  if (ext === "ppt" || ext === "pptx") return "📙";
+  if (ext === "zip" || ext === "rar" || ext === "7z") return "📦";
+  if (ext === "mp3" || ext === "wav") return "🎵";
+  if (ext === "mp4" || ext === "webm") return "🎬";
+  return "📄";
 }
 
 function formatDateDivider(iso: string): string {
@@ -75,14 +103,17 @@ function DecoratedContent({
   onPreviewImage: (url: string) => void;
 }) {
   const [revealed, setRevealed] = useState<Record<number, boolean>>({});
-  const images = useMemo(() => extractImageUrls(text), [text]);
+  const attachments = useMemo(() => extractAttachments(text), [text]);
+  const images = useMemo(() => attachments.filter((a) => a.isImage), [attachments]);
+  const files = useMemo(() => attachments.filter((a) => !a.isImage), [attachments]);
+
   const cleanedText = useMemo(() => {
-    if (images.length === 0) return text;
+    if (attachments.length === 0) return text;
     return text
-      .replace(/^📎 [^\n]+\n(?=\/uploads\/[^\s\]]+\.(?:png|jpe?g|gif|webp))/gim, "")
-      .replace(new RegExp(UPLOAD_URL_REGEX.source, "gi"), "")
+      .replace(new RegExp(ANY_UPLOAD_REGEX.source, "gi"), "")
+      .replace(new RegExp(IMAGE_UPLOAD_REGEX.source, "gi"), "")
       .trim();
-  }, [text, images]);
+  }, [text, attachments]);
 
   const tokens = cleanedText ? cleanedText.split(TOKEN_REGEX) : [];
 
@@ -160,19 +191,45 @@ function DecoratedContent({
 
       {images.length > 0 && (
         <div className={`${tokens.length > 0 ? "mt-2" : "mt-1"} flex flex-wrap gap-2`}>
-          {images.map((url) => (
+          {images.map((img) => (
             <button
               className="group/img relative overflow-hidden rounded-lg border border-white/10 bg-[#121214]"
-              key={url}
-              onClick={() => onPreviewImage(url)}
+              key={img.url}
+              onClick={() => onPreviewImage(img.url)}
               type="button"
             >
               <img
-                alt="Tệp đính kèm"
+                alt={img.name}
                 className="max-h-72 max-w-md object-contain transition group-hover/img:brightness-90"
-                src={url}
+                src={img.url}
               />
             </button>
+          ))}
+        </div>
+      )}
+
+      {files.length > 0 && (
+        <div className={`${tokens.length > 0 || images.length > 0 ? "mt-2" : "mt-1"} flex flex-col gap-2`}>
+          {files.map((file) => (
+            <a
+              className="flex max-w-md items-center gap-3 rounded-lg border border-white/[0.08] bg-[#222327] px-3.5 py-2.5 transition hover:border-[#5865f2]/60 hover:bg-[#2a2b30]"
+              download={file.name}
+              href={file.url}
+              key={file.url}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#1a1a1e] text-xl">
+                {fileIconForExt(file.ext)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-[#00a8fc] hover:underline">{file.name}</p>
+                <p className="text-[11px] uppercase tracking-wider text-[#949ba4]">Tệp {file.ext}</p>
+              </div>
+              <span className="shrink-0 rounded-md bg-[#1a1a1e] px-2.5 py-1 text-xs font-medium text-[#dbdee1]">
+                ⬇ Tải
+              </span>
+            </a>
           ))}
         </div>
       )}
@@ -464,6 +521,7 @@ export function ChatPanel({ channelId, channelName, isDm = false }: ChatPanelPro
   const [replyTarget, setReplyTarget] = useState<{ id: string; author: string; snippet: string } | null>(null);
   const [wsStatus, setWsStatus] = useState<"connected" | "reconnecting" | "error">("reconnecting");
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
@@ -526,6 +584,7 @@ export function ChatPanel({ channelId, channelName, isDm = false }: ChatPanelPro
 
   const handleUploadFile = async (selectedFile: File) => {
     setUploading(true);
+    setUploadError(null);
     try {
       const formData = new FormData();
       formData.append("file", selectedFile);
@@ -537,8 +596,8 @@ export function ChatPanel({ channelId, channelName, isDm = false }: ChatPanelPro
       );
       const uploaded = res.data.data;
       await sendMessage(channelId, `📎 ${uploaded.fileName}\n${uploaded.publicUrl}`);
-    } catch {
-      // Handled via store
+    } catch (err) {
+      setUploadError(errorMessage(err));
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -571,16 +630,23 @@ export function ChatPanel({ channelId, channelName, isDm = false }: ChatPanelPro
         </div>
       )}
 
-      {(error || systemNotice) && (
+      {(error || uploadError || systemNotice) && (
         <div
           className={`mx-4 mt-3 flex items-center justify-between rounded-lg border px-4 py-2 text-xs ${
-            error
+            error || uploadError
               ? "border-[#f23f43]/40 bg-[#f23f43]/15 text-red-200"
               : "border-[#23a55a]/40 bg-[#23a55a]/15 text-emerald-200"
           }`}
         >
-          <span>{error ?? systemNotice}</span>
-          <button className="ml-4 font-semibold hover:underline" onClick={clearNotices} type="button">
+          <span>{error ?? uploadError ?? systemNotice}</span>
+          <button
+            className="ml-4 font-semibold hover:underline"
+            onClick={() => {
+              setUploadError(null);
+              clearNotices();
+            }}
+            type="button"
+          >
             Đóng
           </button>
         </div>
@@ -730,7 +796,7 @@ export function ChatPanel({ channelId, channelName, isDm = false }: ChatPanelPro
           onSubmit={(e) => void handleSubmit(e)}
         >
           <input
-            accept="image/*,.pdf,.txt"
+            accept="image/*,.pdf,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar,.7z,.mp3,.wav,.mp4,.webm"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];

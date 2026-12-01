@@ -72,6 +72,10 @@ public final class GetServerTreeUseCase {
                     composite.addChild(toLeaf(channel));
                 }
             }
+            if (composite.children().isEmpty()) {
+                visibleNodes.add(composite);
+                continue;
+            }
             ChannelNode visibleCategory = ChannelTreeFilter.visibleTree(
                     composite,
                     0L,

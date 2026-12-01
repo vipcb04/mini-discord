@@ -131,15 +131,17 @@ function JoinServerDialog({ onClose }: { onClose: () => void }) {
 
 function CreateContentDialog({
   serverId,
+  initialCategoryId,
   onClose,
   onCreated,
 }: {
   serverId: string;
+  initialCategoryId?: string | null;
   onClose: () => void;
   onCreated: () => Promise<void>;
 }) {
-  const [mode, setMode] = useState<ContentMode>("category");
-  const [categoryId, setCategoryId] = useState("");
+  const [mode, setMode] = useState<ContentMode>(initialCategoryId ? "channel" : "category");
+  const [categoryId, setCategoryId] = useState(initialCategoryId ?? "");
   const [name, setName] = useState("");
   const [type, setType] = useState<ChannelType>("TEXT");
   const [loading, setLoading] = useState(false);
@@ -346,6 +348,7 @@ export function WorkspacePage() {
   const [dmMode, setDmMode] = useState(false);
   const [activeDm, setActiveDm] = useState<DmConversationDto | null>(null);
   const [dialog, setDialog] = useState<DialogMode>(null);
+  const [createTargetCategoryId, setCreateTargetCategoryId] = useState<string | null>(null);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const [permissionChannel, setPermissionChannel] = useState<ChannelNodeDto | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -534,7 +537,10 @@ export function WorkspacePage() {
             footer={userPanelFooter}
             loading={treeLoading}
             nodes={tree?.nodes ?? []}
-            onCreateContent={() => setDialog("create-content")}
+            onCreateContent={(catId) => {
+              setCreateTargetCategoryId(catId ?? null);
+              setDialog("create-content");
+            }}
             onCreateInvite={() => setDialog("invite")}
             onReload={() => void refreshTree().catch(() => undefined)}
             onSelectChannel={(channel) => setSelectedChannelId(channel.id)}
@@ -733,7 +739,15 @@ export function WorkspacePage() {
       {dialog === "create-server" && <CreateServerDialog onClose={() => setDialog(null)} />}
       {dialog === "join-server" && <JoinServerDialog onClose={() => setDialog(null)} />}
       {dialog === "create-content" && selectedServerId && (
-        <CreateContentDialog onClose={() => setDialog(null)} onCreated={refreshTree} serverId={selectedServerId} />
+        <CreateContentDialog
+          initialCategoryId={createTargetCategoryId}
+          onClose={() => {
+            setDialog(null);
+            setCreateTargetCategoryId(null);
+          }}
+          onCreated={refreshTree}
+          serverId={selectedServerId}
+        />
       )}
       {dialog === "invite" && selectedServerId && (
         <InviteDialog onClose={() => setDialog(null)} serverId={selectedServerId} />

@@ -9,7 +9,7 @@ interface ChannelSidebarProps {
   selectedChannelId: string | null;
   unreadMentions: Record<string, number>;
   onSelectChannel: (channel: ChannelNodeDto) => void;
-  onCreateContent: () => void;
+  onCreateContent: (initialCategoryId?: string) => void;
   onCreateInvite: () => void;
   onReload: () => void;
   footer?: ReactNode;
@@ -103,7 +103,7 @@ export function ChannelSidebar({
             <button
               aria-label="Tạo category hoặc channel"
               className="grid h-7 w-7 place-items-center rounded text-lg text-[#949ba4] hover:bg-white/10 hover:text-white"
-              onClick={onCreateContent}
+              onClick={() => onCreateContent()}
               title="Tạo Category / Channel"
               type="button"
             >
@@ -132,25 +132,43 @@ export function ChannelSidebar({
         {nodes.map((node) =>
           node.type === "CATEGORY" ? (
             <section key={node.id}>
-              <button
-                aria-expanded={!collapsed.has(node.id)}
-                className="mb-1 flex w-full items-center gap-1 px-1 text-[11px] font-bold uppercase tracking-wider text-[#949ba4] hover:text-[#dbdee1]"
-                onClick={() => toggleCategory(node.id)}
-              >
-                <span className="w-3 text-[10px]">{collapsed.has(node.id) ? "▸" : "▾"}</span>
-                <span className="flex-1 truncate text-left">{node.name}</span>
-              </button>
+              <div className="group/cat mb-1 flex items-center gap-1 px-1">
+                <button
+                  aria-expanded={!collapsed.has(node.id)}
+                  className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#949ba4] hover:text-[#dbdee1]"
+                  onClick={() => toggleCategory(node.id)}
+                  type="button"
+                >
+                  <span className="w-3 text-[10px]">{collapsed.has(node.id) ? "▸" : "▾"}</span>
+                  <span className="flex-1 truncate text-left">{node.name}</span>
+                </button>
+                {server?.admin && (
+                  <button
+                    aria-label={`Tạo kênh trong ${node.name}`}
+                    className="grid h-5 w-5 shrink-0 place-items-center rounded text-sm text-[#949ba4] hover:bg-white/10 hover:text-white"
+                    onClick={() => onCreateContent(node.id)}
+                    title={`Tạo kênh trong ${node.name}`}
+                    type="button"
+                  >
+                    +
+                  </button>
+                )}
+              </div>
               {!collapsed.has(node.id) && (
                 <div className="space-y-0.5">
-                  {node.children.map((channel) => (
-                    <ChannelRow
-                      channel={channel}
-                      key={channel.id}
-                      onSelectChannel={onSelectChannel}
-                      selectedChannelId={selectedChannelId}
-                      unreadCount={unreadMentions[channel.id] ?? 0}
-                    />
-                  ))}
+                  {node.children.length === 0 ? (
+                    <p className="px-3 py-1 text-[11px] italic text-[#72767d]">Chưa có kênh — bấm + để tạo</p>
+                  ) : (
+                    node.children.map((channel) => (
+                      <ChannelRow
+                        channel={channel}
+                        key={channel.id}
+                        onSelectChannel={onSelectChannel}
+                        selectedChannelId={selectedChannelId}
+                        unreadCount={unreadMentions[channel.id] ?? 0}
+                      />
+                    ))
+                  )}
                 </div>
               )}
             </section>
