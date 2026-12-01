@@ -39,8 +39,14 @@ public class GetServerMembersUseCase {
         List<ServerMemberProfile> profiles = new ArrayList<>(userIds.size());
         for (Long userId : userIds) {
             users.findById(userId).ifPresent(user -> {
-                long combinedMask = members.findRoleMasks(serverId, userId).stream()
+                var rolePerms = members.findRolePermissions(serverId, userId);
+                long combinedMask = rolePerms.stream()
+                        .mapToLong(rp -> rp.permissions())
                         .reduce(0L, (a, b) -> a | b);
+                List<Long> roleIds = rolePerms.stream()
+                        .map(rp -> rp.roleId())
+                        .distinct()
+                        .toList();
                 boolean isOwner = userId.equals(server.ownerId());
                 boolean isAdmin = isOwner || PermissionCalculator.has(combinedMask, PermissionBit.ADMIN);
                 boolean isMod = !isAdmin && PermissionCalculator.has(combinedMask, PermissionBit.MANAGE_MESSAGES);
@@ -50,7 +56,9 @@ public class GetServerMembersUseCase {
                         user.displayName(),
                         user.avatarUrl(),
                         roleName,
-                        isAdmin
+                        isAdmin,
+                        isOwner,
+                        roleIds
                 ));
             });
         }
@@ -62,6 +70,8 @@ public class GetServerMembersUseCase {
             String displayName,
             String avatarUrl,
             String roleName,
-            boolean admin
+            boolean admin,
+            boolean owner,
+            List<Long> roleIds
     ) {}
 }

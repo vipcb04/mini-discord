@@ -934,9 +934,11 @@ export function WorkspacePage() {
                   channelId={activeChatChannelId}
                   dmPeerUserId={dmMode ? activeDm?.peerUserId : null}
                   initialSearchQuery={submittedSearch}
+                  isServerAdmin={!dmMode && !!currentServer?.admin}
                   mode={rightPanel}
                   onCloseDrawer={() => setRightPanel(defaultRightMode)}
                   onStartDm={(uid) => void handleStartDm(uid)}
+                  serverId={dmMode ? null : selectedServerId}
                 />
               )}
             </div>

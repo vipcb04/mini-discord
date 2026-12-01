@@ -31,7 +31,9 @@ public class ServerMembersController {
                         p.displayName(),
                         p.avatarUrl(),
                         p.roleName(),
-                        p.admin()
+                        p.admin(),
+                        p.owner(),
+                        p.roleIds().stream().map(Object::toString).toList()
                 ))
                 .toList();
     }
@@ -41,6 +43,8 @@ public class ServerMembersController {
             String displayName,
             String avatarUrl,
             String roleName,
-            boolean admin
+            boolean admin,
+            boolean owner,
+            List<String> roleIds
     ) {}
 }

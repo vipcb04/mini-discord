@@ -10,6 +10,8 @@ export interface ServerMemberProfile {
   avatarUrl: string | null;
   roleName: "Owner" | "Admin" | "Mod" | "Member" | string;
   admin: boolean;
+  owner?: boolean;
+  roleIds?: string[];
 }
 
 export interface PresenceSnapshot {

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { errorMessage, http } from "../lib/api/http";
 import { useAuthStore } from "../stores/authStore";
+import { useChannelTreeStore } from "../stores/channelTreeStore";
 import {
   avatarBgColor,
   roleTextColor,
@@ -11,6 +12,7 @@ import {
 } from "../stores/engagementUiStore";
 import { useMessageStore } from "../stores/messageStore";
 import type { ApiEnvelope, ChatMessageDto } from "../types/messaging";
+import type { ServerRole } from "../types/workspace";
 
 export type RightPanelMode = "members" | "dm-profile" | "pinned" | "search" | "inbox" | null;
 
@@ -25,6 +27,8 @@ interface SearchResult {
 
 interface EngagementPanelProps {
   channelId: string;
+  serverId?: string | null;
+  isServerAdmin?: boolean;
   mode: Exclude<RightPanelMode, null>;
   dmPeerUserId?: string | null;
   initialSearchQuery: string;
@@ -36,68 +40,149 @@ function MemberRow({
   member,
   status,
   isMe,
+  canManageRoles,
+  roles,
+  roleMenuOpen,
+  updatingRoleId,
+  onToggleRoleMenu,
+  onToggleRole,
   onStartDm,
 }: {
   member: ServerMemberProfile;
   status: PresenceStatus;
   isMe: boolean;
+  canManageRoles: boolean;
+  roles: ServerRole[];
+  roleMenuOpen: boolean;
+  updatingRoleId: string | null;
+  onToggleRoleMenu: () => void;
+  onToggleRole: (roleId: string, currentlyHas: boolean) => void;
   onStartDm: (targetUserId: string) => void;
 }) {
   const meta = STATUS_META[status];
   const isOffline = status === "OFFLINE";
   const initial = member.displayName.slice(0, 1).toUpperCase();
+  const assignedIds = new Set(member.roleIds ?? []);
 
   return (
-    <div
-      className={`group flex items-center gap-2.5 rounded-md px-2 py-1.5 transition hover:bg-[#1e1f22] ${
-        isOffline ? "opacity-45 hover:opacity-85" : ""
-      }`}
-    >
-      <div className="relative shrink-0">
-        {member.avatarUrl ? (
-          <img
-            alt={member.displayName}
-            className="h-8 w-8 rounded-full object-cover"
-            src={member.avatarUrl}
-          />
-        ) : (
-          <span
-            className={`grid h-8 w-8 place-items-center rounded-full text-xs font-bold text-white ${avatarBgColor(
-              member.userId,
-            )}`}
-          >
-            {initial}
-          </span>
-        )}
-        <span
-          className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#121214] ${meta.dotClass}`}
-          title={meta.label}
-        />
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className={`truncate text-sm font-medium ${roleTextColor(member.roleName)}`}>
-            {member.displayName}
-          </span>
-          {member.roleName !== "Member" && (
-            <span className="rounded bg-[#5865f2]/25 px-1 py-0.5 text-[9px] font-bold uppercase text-[#c9cdfb]">
-              {member.roleName}
+    <div className="relative">
+      <div
+        className={`group flex items-center gap-2.5 rounded-md px-2 py-1.5 transition hover:bg-[#1e1f22] ${
+          isOffline ? "opacity-45 hover:opacity-85" : ""
+        }`}
+      >
+        <div className="relative shrink-0">
+          {member.avatarUrl ? (
+            <img
+              alt={member.displayName}
+              className="h-8 w-8 rounded-full object-cover"
+              src={member.avatarUrl}
+            />
+          ) : (
+            <span
+              className={`grid h-8 w-8 place-items-center rounded-full text-xs font-bold text-white ${avatarBgColor(
+                member.userId,
+              )}`}
+            >
+              {initial}
             </span>
           )}
+          <span
+            className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#121214] ${meta.dotClass}`}
+            title={meta.label}
+          />
         </div>
-        {!isOffline && status !== "ONLINE" && (
-          <p className="truncate text-[11px] text-[#949ba4]">{meta.label}</p>
-        )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className={`truncate text-sm font-medium ${roleTextColor(member.roleName)}`}>
+              {member.displayName}
+            </span>
+            {member.roleName !== "Member" && (
+              <span className="rounded bg-[#5865f2]/25 px-1 py-0.5 text-[9px] font-bold uppercase text-[#c9cdfb]">
+                {member.roleName}
+              </span>
+            )}
+          </div>
+          {!isOffline && status !== "ONLINE" && (
+            <p className="truncate text-[11px] text-[#949ba4]">{meta.label}</p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {canManageRoles && !member.owner && (
+            <button
+              className={`rounded px-1.5 py-1 text-[11px] transition ${
+                roleMenuOpen
+                  ? "bg-[#5865f2] text-white"
+                  : "hidden bg-[#26262a] text-[#dbdee1] hover:bg-[#5865f2] hover:text-white group-hover:block"
+              }`}
+              onClick={onToggleRoleMenu}
+              title={`Gán / gỡ Role cho ${member.displayName}`}
+              type="button"
+            >
+              🛡
+            </button>
+          )}
+          {!isMe && (
+            <button
+              className="hidden rounded bg-[#26262a] px-1.5 py-1 text-[11px] text-[#dbdee1] hover:bg-[#5865f2] hover:text-white group-hover:block"
+              onClick={() => onStartDm(member.userId)}
+              title={`Nhắn tin riêng cho ${member.displayName}`}
+              type="button"
+            >
+              💬
+            </button>
+          )}
+        </div>
       </div>
-      {!isMe && (
-        <button
-          className="hidden rounded bg-[#26262a] px-1.5 py-1 text-[11px] text-[#dbdee1] hover:bg-[#5865f2] hover:text-white group-hover:block"
-          onClick={() => onStartDm(member.userId)}
-          title={`Nhắn tin riêng cho ${member.displayName}`}
-          type="button"
-        >
-          💬
-        </button>
+
+      {roleMenuOpen && canManageRoles && !member.owner && (
+        <div className="mt-1 rounded-lg border border-white/10 bg-[#1a1a1e] p-2 shadow-xl">
+          <div className="mb-1.5 flex items-center justify-between px-1">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-[#949ba4]">
+              Phân quyền Role
+            </span>
+            <button
+              className="text-[10px] text-[#949ba4] hover:text-white"
+              onClick={onToggleRoleMenu}
+              type="button"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="space-y-1">
+            {roles.map((role) => {
+              const hasRole = assignedIds.has(role.id);
+              const busy = updatingRoleId === `${member.userId}:${role.id}`;
+              return (
+                <button
+                  className={`flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-xs transition ${
+                    hasRole
+                      ? "bg-[#5865f2]/20 font-semibold text-white"
+                      : "text-[#b5bac1] hover:bg-[#26262a] hover:text-white"
+                  } disabled:opacity-50`}
+                  disabled={busy}
+                  key={role.id}
+                  onClick={() => onToggleRole(role.id, hasRole)}
+                  type="button"
+                >
+                  <span className="flex items-center gap-2">
+                    <span
+                      className={`grid h-4 w-4 place-items-center rounded border text-[10px] ${
+                        hasRole
+                          ? "border-[#5865f2] bg-[#5865f2] text-white"
+                          : "border-white/25 bg-transparent"
+                      }`}
+                    >
+                      {hasRole ? "✓" : ""}
+                    </span>
+                    <span>{role.name}</span>
+                  </span>
+                  {busy && <span className="text-[10px] text-[#949ba4]">...</span>}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       )}
     </div>
   );
@@ -105,6 +190,8 @@ function MemberRow({
 
 export function EngagementPanel({
   channelId,
+  serverId,
+  isServerAdmin = false,
   mode,
   dmPeerUserId,
   initialSearchQuery,
@@ -112,12 +199,18 @@ export function EngagementPanel({
   onCloseDrawer,
 }: EngagementPanelProps) {
   const me = useAuthStore((s) => s.user);
+  const roles = useChannelTreeStore((s) => s.roles);
   const members = useEngagementUiStore((s) => s.members);
+  const fetchMembers = useEngagementUiStore((s) => s.fetchMembers);
   const membersById = useEngagementUiStore((s) => s.membersById);
   const directoryById = useEngagementUiStore((s) => s.directoryById);
   const presenceByUserId = useEngagementUiStore((s) => s.presenceByUserId);
   const notifications = useEngagementUiStore((s) => s.notifications);
   const togglePin = useMessageStore((s) => s.togglePin);
+
+  const [roleMenuMemberId, setRoleMenuMemberId] = useState<string | null>(null);
+  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
+  const [roleError, setRoleError] = useState<string | null>(null);
 
   const [query, setQuery] = useState(initialSearchQuery);
   const [onlyWithAttachments, setOnlyWithAttachments] = useState(false);
@@ -387,9 +480,40 @@ export function EngagementPanel({
     );
   }
 
+  const handleToggleRole = async (memberId: string, roleId: string, currentlyHas: boolean) => {
+    if (!serverId) return;
+    const key = `${memberId}:${roleId}`;
+    setUpdatingRoleId(key);
+    setRoleError(null);
+    try {
+      if (currentlyHas) {
+        await http.delete(`/servers/${serverId}/members/${memberId}/roles/${roleId}`);
+      } else {
+        await http.put(`/servers/${serverId}/members/${memberId}/roles/${roleId}`);
+      }
+      await fetchMembers(serverId);
+    } catch (err) {
+      setRoleError(errorMessage(err));
+    } finally {
+      setUpdatingRoleId(null);
+    }
+  };
+
+  const canManageRoles = isServerAdmin && !!serverId && roles.length > 0;
+
   return (
     <aside className="hidden w-60 shrink-0 flex-col border-l border-white/[0.06] bg-[#121214] lg:flex">
       <div className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+        {roleError && (
+          <div className="rounded-lg border border-[#f23f43]/40 bg-[#f23f43]/15 px-2.5 py-2 text-[11px] text-red-200">
+            <div className="flex items-start justify-between gap-2">
+              <span>{roleError}</span>
+              <button className="shrink-0 text-white/70 hover:text-white" onClick={() => setRoleError(null)} type="button">
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
         <section>
           <h4 className="mb-1.5 px-2 text-[11px] font-bold uppercase tracking-wider text-[#949ba4]">
             Trực tuyến — {onlineMembers.length}
@@ -400,11 +524,19 @@ export function EngagementPanel({
             <div className="space-y-0.5">
               {onlineMembers.map(({ member, status }) => (
                 <MemberRow
+                  canManageRoles={canManageRoles}
                   isMe={member.userId === me?.userId}
                   key={member.userId}
                   member={member}
                   onStartDm={onStartDm}
+                  onToggleRole={(roleId, has) => void handleToggleRole(member.userId, roleId, has)}
+                  onToggleRoleMenu={() =>
+                    setRoleMenuMemberId((prev) => (prev === member.userId ? null : member.userId))
+                  }
+                  roleMenuOpen={roleMenuMemberId === member.userId}
+                  roles={roles}
                   status={status}
+                  updatingRoleId={updatingRoleId}
                 />
               ))}
             </div>
@@ -419,11 +551,19 @@ export function EngagementPanel({
             <div className="space-y-0.5">
               {offlineMembers.map(({ member, status }) => (
                 <MemberRow
+                  canManageRoles={canManageRoles}
                   isMe={member.userId === me?.userId}
                   key={member.userId}
                   member={member}
                   onStartDm={onStartDm}
+                  onToggleRole={(roleId, has) => void handleToggleRole(member.userId, roleId, has)}
+                  onToggleRoleMenu={() =>
+                    setRoleMenuMemberId((prev) => (prev === member.userId ? null : member.userId))
+                  }
+                  roleMenuOpen={roleMenuMemberId === member.userId}
+                  roles={roles}
                   status={status}
+                  updatingRoleId={updatingRoleId}
                 />
               ))}
             </div>
