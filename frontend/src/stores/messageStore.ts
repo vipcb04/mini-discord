@@ -21,16 +21,18 @@ interface MessageState {
   error: string | null;
   systemNotice: string | null;
   unreadMentions: Record<string, number>;
+  typingUsers: Record<string, { displayName: string; expiresAt: number }>;
   loadHistory: (channelId: string) => Promise<void>;
   loadOlder: () => Promise<void>;
-  sendMessage: (channelId: string, content: string) => Promise<string | null>;
+  sendMessage: (channelId: string, content: string) => Promise<void>;
+  sendTyping: (channelId: string, displayName: string) => Promise<void>;
   editMessage: (channelId: string, messageId: string, content: string) => Promise<void>;
   deleteMessage: (channelId: string, messageId: string) => Promise<void>;
   toggleReaction: (channelId: string, messageId: string, emoji: string) => Promise<void>;
   applyRealtimePacket: (packet: RealtimePacket) => void;
-  clearNotices: () => void;
+  pruneExpiredTyping: () => void;
   addUnreadMention: (channelId: string) => void;
-  clearUnreadMentions: (channelId: string) => void;
+  clearNotices: () => void;
 }
 
 const extractError = (err: unknown): string => {
@@ -52,16 +54,23 @@ export const useMessageStore = create<MessageState>((set, get) => ({
   error: null,
   systemNotice: null,
   unreadMentions: {},
+  typingUsers: {},
 
   loadHistory: async (channelId) => {
-    set({
-      channelId,
-      messages: [],
-      nextCursor: null,
-      hasMore: false,
-      loading: true,
-      error: null,
-      systemNotice: null,
+    set((state) => {
+      const nextUnread = { ...state.unreadMentions };
+      delete nextUnread[channelId];
+      return {
+        channelId,
+        messages: [],
+        nextCursor: null,
+        hasMore: false,
+        loading: true,
+        error: null,
+        systemNotice: null,
+        unreadMentions: nextUnread,
+        typingUsers: {},
+      };
     });
     try {
       const res = await http.get<ApiEnvelope<CursorPageResponse>>(`/channels/${channelId}/messages`);
@@ -110,7 +119,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
       const data = res.data.data;
       if (data.isCommand) {
         set({ sending: false, systemNotice: data.commandNotice });
-        return null;
+        return;
       }
       if (data.message) {
         const created = data.message;
@@ -120,14 +129,20 @@ export const useMessageStore = create<MessageState>((set, get) => ({
           }
           return { messages: [...state.messages, created], sending: false };
         });
-        return created.id;
       } else {
         set({ sending: false });
-        return null;
       }
     } catch (err) {
       set({ sending: false, error: extractError(err) });
       throw err;
+    }
+  },
+
+  sendTyping: async (channelId, displayName) => {
+    try {
+      await http.post(`/channels/${channelId}/messages/typing`, { displayName });
+    } catch {
+      // Best-effort typing signal
     }
   },
 
@@ -222,10 +237,17 @@ export const useMessageStore = create<MessageState>((set, get) => ({
         }
         break;
       }
-      case "WEBHOOK_CARD": {
-        const title = String(payload.title ?? "Webhook");
-        const description = String(payload.description ?? "");
-        set({ systemNotice: `${title}${description ? ` — ${description}` : ""}` });
+      case "USER_TYPING": {
+        const userId = String(payload.userId ?? "");
+        const displayName = String(payload.displayName ?? `User #${userId}`);
+        if (userId) {
+          set((state) => ({
+            typingUsers: {
+              ...state.typingUsers,
+              [userId]: { displayName, expiresAt: Date.now() + 4000 },
+            },
+          }));
+        }
         break;
       }
       default:
@@ -233,16 +255,33 @@ export const useMessageStore = create<MessageState>((set, get) => ({
     }
   },
 
+  pruneExpiredTyping: () => {
+    const now = Date.now();
+    set((state) => {
+      const next: Record<string, { displayName: string; expiresAt: number }> = {};
+      let changed = false;
+      for (const [uid, info] of Object.entries(state.typingUsers)) {
+        if (info.expiresAt > now) {
+          next[uid] = info;
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? { typingUsers: next } : state;
+    });
+  },
+
+  addUnreadMention: (channelId) => {
+    set((state) => {
+      if (state.channelId === channelId) return state;
+      return {
+        unreadMentions: {
+          ...state.unreadMentions,
+          [channelId]: (state.unreadMentions[channelId] ?? 0) + 1,
+        },
+      };
+    });
+  },
+
   clearNotices: () => set({ error: null, systemNotice: null }),
-  addUnreadMention: (channelId) => set((state) => ({
-    unreadMentions: {
-      ...state.unreadMentions,
-      [channelId]: (state.unreadMentions[channelId] ?? 0) + 1,
-    },
-  })),
-  clearUnreadMentions: (channelId) => set((state) => {
-    const unreadMentions = { ...state.unreadMentions };
-    delete unreadMentions[channelId];
-    return { unreadMentions };
-  }),
 }));

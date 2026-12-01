@@ -38,7 +38,7 @@ import java.util.Set;
 @Service
 public class MessageCommandService {
 
-    private static final Set<String> ALLOWED_REACTIONS = Set.of("👍", "❤️");
+    private static final List<String> ALLOWED_REACTIONS = List.of("👍", "❤️", "😂", "😮", "🔥", "🎉");
 
     private final MessageRepositoryPort messageRepository;
     private final ModerationStatePort moderationState;
@@ -221,7 +221,7 @@ public class MessageCommandService {
     @Transactional
     public List<Message.ReactionSummary> toggleReaction(Long channelId, Long messageId, Long userId, String emoji) {
         if (emoji == null || !ALLOWED_REACTIONS.contains(emoji)) {
-            throw new MessagingDomainException("INVALID_REACTION", "Chỉ hỗ trợ cảm xúc 👍 và ❤️.");
+            throw new MessagingDomainException("INVALID_REACTION", "Emoji chưa được hỗ trợ.");
         }
         messageRepository.findById(messageId)
                 .filter(m -> m.channelId().equals(channelId))
@@ -246,6 +246,22 @@ public class MessageCommandService {
                 )
         ));
         return summary;
+    }
+
+    public void broadcastTyping(Long channelId, Long userId, String displayName) {
+        if (!permissionQuery.hasPermission(userId, channelId, PermissionBit.VIEW_CHANNEL)) {
+            return;
+        }
+        String label = (displayName == null || displayName.isBlank()) ? ("User #" + userId) : displayName.trim();
+        realtimeBroadcast.broadcastToChannel(channelId, new RealtimeBroadcastPort.RealtimePacket(
+                "USER_TYPING",
+                channelId,
+                Map.of(
+                        "userId", userId.toString(),
+                        "displayName", label,
+                        "channelId", channelId.toString()
+                )
+        ));
     }
 
     private ModerationHandler buildModerationChain(int defaultSlowmode) {

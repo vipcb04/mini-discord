@@ -1,71 +1,148 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { http } from "../lib/api/http";
 import { connectChannelChat } from "../lib/ws/chatClient";
 import { useAuthStore } from "../stores/authStore";
+import {
+  avatarBgColor,
+  roleTextColor,
+  useEngagementUiStore,
+  type ServerMemberProfile,
+} from "../stores/engagementUiStore";
 import { useMessageStore } from "../stores/messageStore";
-import type { ChatMessageDto } from "../types/messaging";
+import type { ApiEnvelope, ChatMessageDto } from "../types/messaging";
 import type { ChannelNodeDto } from "../types/workspace";
 
-const QUICK_EMOJIS = ["👍", "❤️"] as const;
+const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "🔥", "🎉"] as const;
 
-function DecoratedContent({ text }: { text: string }) {
+const SLASH_COMMANDS = [
+  { cmd: "/clear 20", desc: "Xóa nhanh N tin nhắn gần nhất trong kênh (cần quyền Mod/Admin)" },
+  { cmd: "/slowmode 10", desc: "Bật chế độ chậm (giây) chống spam trong kênh" },
+  { cmd: "/undo-slowmode", desc: "Hoàn tác (undo) tốc độ Slowmode trước đó" },
+  { cmd: "/mute @userId 300", desc: "Tắt tiếng 1 thành viên trong kênh" },
+  { cmd: "/unmute @userId", desc: "Gỡ tắt tiếng (undo /mute) cho thành viên" },
+];
+
+interface ParsedReply {
+  replyId: string;
+  replyAuthor: string;
+  replySnippet: string;
+  body: string;
+}
+
+const REPLY_PREFIX = /^\[\[REPLY:([^|]+)\|([^|]+)\|([^\]]+)\]\]\n?/;
+const UPLOAD_URL_REGEX = /(\/uploads\/[^\s\]]+\.(?:png|jpe?g|gif|webp))/gi;
+
+function parseReply(text: string): ParsedReply | null {
+  const match = text.match(REPLY_PREFIX);
+  if (!match) return null;
+  return {
+    replyId: match[1],
+    replyAuthor: match[2],
+    replySnippet: match[3],
+    body: text.slice(match[0].length),
+  };
+}
+
+function extractImageUrls(text: string): string[] {
+  const found: string[] = [];
+  let m: RegExpExecArray | null;
+  const regex = new RegExp(UPLOAD_URL_REGEX.source, "gi");
+  while ((m = regex.exec(text)) !== null) {
+    if (!found.includes(m[1])) found.push(m[1]);
+  }
+  return found;
+}
+
+function DecoratedContent({
+  text,
+  membersById,
+  onPreviewImage,
+}: {
+  text: string;
+  membersById: Record<string, ServerMemberProfile>;
+  onPreviewImage: (url: string) => void;
+}) {
   const [revealed, setRevealed] = useState<Record<number, boolean>>({});
-  const tokens = text.split(/(\[\[SPOILER:.*?\]\]|\[\[MENTION:\d+\]\]|\[\[IMAGE:\d+\|\/uploads\/[A-Za-z0-9._/-]+\]\])/g);
+  const images = useMemo(() => extractImageUrls(text), [text]);
+  const tokens = text.split(/(\[\[SPOILER:.*?\]\]|\[\[MENTION:\d+\]\])/g);
 
   return (
-    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-200">
-      {tokens.map((part, idx) => {
-        if (part.startsWith("[[SPOILER:") && part.endsWith("]]")) {
-          const secret = part.slice(10, -2);
-          const isShown = !!revealed[idx];
-          return (
+    <div>
+      <p className="whitespace-pre-wrap break-words text-[15px] leading-[1.375rem] text-[#dbdee1]">
+        {tokens.map((part, idx) => {
+          if (part.startsWith("[[SPOILER:") && part.endsWith("]]")) {
+            const secret = part.slice(10, -2);
+            const isShown = !!revealed[idx];
+            return (
+              <button
+                className={`mx-0.5 rounded px-1.5 py-0.5 text-sm transition ${
+                  isShown
+                    ? "bg-[#43464d] text-[#f2f3f5]"
+                    : "bg-[#1e1f22] text-transparent hover:bg-[#232428]"
+                }`}
+                key={idx}
+                onClick={() => setRevealed((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                title={isShown ? "Ẩn spoiler" : "Bấm để xem spoiler"}
+                type="button"
+              >
+                {secret}
+              </button>
+            );
+          }
+          if (part.startsWith("[[MENTION:") && part.endsWith("]]")) {
+            const uid = part.slice(10, -2);
+            const name = membersById[uid]?.displayName ?? `User #${uid}`;
+            return (
+              <span
+                className="mx-0.5 rounded bg-[#5865f2]/30 px-1 py-0.5 font-medium text-[#c9cdfb] hover:bg-[#5865f2] hover:text-white"
+                key={idx}
+              >
+                @{name}
+              </span>
+            );
+          }
+          return <span key={idx}>{part}</span>;
+        })}
+      </p>
+
+      {images.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {images.map((url) => (
             <button
-              className={`mx-0.5 rounded px-1.5 py-0.5 text-xs transition ${
-                isShown
-                  ? "bg-slate-700 text-slate-100"
-                  : "bg-slate-900 text-transparent hover:bg-slate-800"
-              }`}
-              key={idx}
-              onClick={() => setRevealed((prev) => ({ ...prev, [idx]: !prev[idx] }))}
-              title={isShown ? "Ẩn spoiler" : "Bấm để xem spoiler"}
+              className="group/img relative overflow-hidden rounded-lg border border-white/10 bg-[#1e1f22]"
+              key={url}
+              onClick={() => onPreviewImage(url)}
               type="button"
             >
-              {secret}
+              <img
+                alt="Tệp đính kèm"
+                className="max-h-72 max-w-md object-contain transition group-hover/img:brightness-90"
+                src={url}
+              />
             </button>
-          );
-        }
-        if (part.startsWith("[[MENTION:") && part.endsWith("]]")) {
-          const userId = part.slice(10, -2);
-          return (
-            <span
-              className="mx-0.5 rounded bg-indigo-500/25 px-1.5 py-0.5 font-medium text-indigo-300"
-              key={idx}
-            >
-              @{userId}
-            </span>
-          );
-        }
-        if (part.startsWith("[[IMAGE:") && part.endsWith("]]")) {
-          const imageUrl = part.slice(part.indexOf("|") + 1, -2);
-          return (
-            <a className="mt-2 block max-w-sm" href={imageUrl} key={idx} rel="noreferrer" target="_blank">
-              <img alt="Tệp đính kèm" className="max-h-72 rounded-lg object-contain" loading="lazy" src={imageUrl} />
-            </a>
-          );
-        }
-        return <span key={idx}>{part}</span>;
-      })}
-    </p>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
 function MessageRow({
   channelId,
   message,
+  compact,
   currentUserId,
+  membersById,
+  onReply,
+  onPreviewImage,
 }: {
   channelId: string;
   message: ChatMessageDto;
+  compact: boolean;
   currentUserId: string;
+  membersById: Record<string, ServerMemberProfile>;
+  onReply: (message: ChatMessageDto, authorName: string) => void;
+  onPreviewImage: (url: string) => void;
 }) {
   const editMessage = useMessageStore((s) => s.editMessage);
   const deleteMessage = useMessageStore((s) => s.deleteMessage);
@@ -73,8 +150,18 @@ function MessageRow({
 
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.rawContent);
+  const [emojiMenuOpen, setEmojiMenuOpen] = useState(false);
 
   const isOwn = message.senderId === currentUserId;
+  const profile = membersById[message.senderId];
+  const authorName = profile?.displayName ?? (isOwn ? "Bạn" : `User #${message.senderId}`);
+  const roleName = profile?.roleName;
+  const initial = authorName.slice(0, 1).toUpperCase();
+
+  const renderedOrRaw = message.renderedContent || message.rawContent;
+  const reply = useMemo(() => parseReply(renderedOrRaw), [renderedOrRaw]);
+  const displayText = reply ? reply.body : renderedOrRaw;
+  const showFullHeader = !compact || !!reply;
 
   const saveEdit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,24 +170,141 @@ function MessageRow({
     setEditing(false);
   };
 
+  const formattedTime = new Date(message.createdAt).toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
   return (
-    <article className="group rounded-lg px-3 py-2 hover:bg-white/[0.03]">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold text-white">
-              {isOwn ? "Bạn" : `User #${message.senderId}`}
-            </span>
-            <span className="text-[11px] text-muted">
-              {new Date(message.createdAt).toLocaleTimeString("vi-VN", {
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-            </span>
+    <article
+      className={`group relative rounded px-4 transition hover:bg-[#2e3035] ${
+        showFullHeader ? "mt-3.5 py-1" : "py-0.5"
+      }`}
+    >
+      {/* Reply Quote Line (Discord Style) */}
+      {reply && (
+        <div className="mb-1 flex items-center gap-2 pl-5 text-xs text-[#949ba4]">
+          <span className="h-3 w-6 rounded-tl-md border-l-2 border-t-2 border-[#4e5058]" />
+          <span className="font-semibold text-[#dbdee1]">@{reply.replyAuthor}</span>
+          <span className="max-w-md truncate opacity-85">{reply.replySnippet}</span>
+        </div>
+      )}
+
+      {/* Floating Hover Action Toolbar (Top Right) */}
+      {!editing && (
+        <div className="absolute -top-3.5 right-4 z-10 hidden items-center gap-0.5 rounded-md border border-black/40 bg-[#2b2d31] p-0.5 shadow-lg group-hover:flex">
+          {QUICK_EMOJIS.slice(0, 3).map((emoji) => (
+            <button
+              className="grid h-7 w-7 place-items-center rounded text-sm hover:bg-[#404249]"
+              key={emoji}
+              onClick={() => void toggleReaction(channelId, message.id, emoji)}
+              title={`Thả ${emoji}`}
+              type="button"
+            >
+              {emoji}
+            </button>
+          ))}
+          <div className="relative">
+            <button
+              className="grid h-7 w-7 place-items-center rounded text-xs text-[#b5bac1] hover:bg-[#404249] hover:text-white"
+              onClick={() => setEmojiMenuOpen((o) => !o)}
+              title="Thêm emoji"
+              type="button"
+            >
+              ☺+
+            </button>
+            {emojiMenuOpen && (
+              <div className="absolute right-0 top-8 z-20 flex gap-1 rounded-lg border border-black/40 bg-[#1e1f22] p-1.5 shadow-xl">
+                {QUICK_EMOJIS.map((emoji) => (
+                  <button
+                    className="grid h-7 w-7 place-items-center rounded text-base hover:bg-[#404249]"
+                    key={emoji}
+                    onClick={() => {
+                      void toggleReaction(channelId, message.id, emoji);
+                      setEmojiMenuOpen(false);
+                    }}
+                    type="button"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
+          <button
+            className="rounded px-2 py-1 text-xs text-[#b5bac1] hover:bg-[#404249] hover:text-white"
+            onClick={() => onReply(message, authorName)}
+            title="Trả lời tin nhắn này"
+            type="button"
+          >
+            ↩
+          </button>
+          {isOwn && (
+            <button
+              className="rounded px-2 py-1 text-xs text-[#b5bac1] hover:bg-[#404249] hover:text-white"
+              onClick={() => {
+                setDraft(message.rawContent);
+                setEditing(true);
+              }}
+              title="Chỉnh sửa"
+              type="button"
+            >
+              ✎
+            </button>
+          )}
+          <button
+            className="rounded px-2 py-1 text-xs text-[#f23f43] hover:bg-[#f23f43]/15"
+            onClick={() => void deleteMessage(channelId, message.id)}
+            title="Xóa tin nhắn"
+            type="button"
+          >
+            🗑
+          </button>
+        </div>
+      )}
+
+      <div className="flex items-start gap-3.5">
+        {/* Left Avatar Gutter */}
+        {showFullHeader ? (
+          profile?.avatarUrl ? (
+            <img
+              alt={authorName}
+              className="mt-0.5 h-10 w-10 shrink-0 rounded-full object-cover"
+              src={profile.avatarUrl}
+            />
+          ) : (
+            <span
+              className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${avatarBgColor(
+                message.senderId,
+              )}`}
+            >
+              {initial}
+            </span>
+          )
+        ) : (
+          <span className="w-10 shrink-0 pt-1 text-right text-[10px] text-[#949ba4] opacity-0 group-hover:opacity-100">
+            {formattedTime}
+          </span>
+        )}
+
+        {/* Message Body */}
+        <div className="min-w-0 flex-1">
+          {showFullHeader && (
+            <div className="mb-0.5 flex items-baseline gap-2">
+              <span className={`text-[15px] font-semibold hover:underline ${roleTextColor(roleName)}`}>
+                {authorName}
+              </span>
+              {roleName && roleName !== "Member" && (
+                <span className="rounded bg-[#5865f2]/25 px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#c9cdfb]">
+                  {roleName}
+                </span>
+              )}
+              <span className="text-[11px] text-[#949ba4]">{formattedTime}</span>
+            </div>
+          )}
 
           {editing ? (
-            <form className="mt-2 flex items-center gap-2" onSubmit={(e) => void saveEdit(e)}>
+            <form className="mt-1 flex items-center gap-2" onSubmit={(e) => void saveEdit(e)}>
               <input
                 autoFocus
                 className="field flex-1 py-1.5 text-sm"
@@ -122,52 +326,33 @@ function MessageRow({
               </button>
             </form>
           ) : (
-            <DecoratedContent text={message.renderedContent || message.rawContent} />
+            <DecoratedContent
+              membersById={membersById}
+              onPreviewImage={onPreviewImage}
+              text={displayText}
+            />
           )}
 
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            {QUICK_EMOJIS.map((emoji) => {
-              const found = message.reactions.find((r) => r.emoji === emoji);
-              const count = found?.count ?? 0;
-              return (
+          {/* Reaction Pills */}
+          {message.reactions.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {message.reactions.map((r) => (
                 <button
-                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition ${
-                    count > 0
-                      ? "border-indigo-400/40 bg-indigo-500/15 text-indigo-200"
-                      : "border-white/10 bg-white/[0.02] text-muted opacity-0 group-hover:opacity-100"
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-0.5 text-xs font-medium transition ${
+                    r.reactedByMe
+                      ? "border-[#5865f2] bg-[#5865f2]/20 text-[#dee0fc]"
+                      : "border-white/10 bg-[#2b2d31] text-[#b5bac1] hover:border-white/25"
                   }`}
-                  key={emoji}
-                  onClick={() => void toggleReaction(channelId, message.id, emoji)}
+                  key={r.emoji}
+                  onClick={() => void toggleReaction(channelId, message.id, r.emoji)}
                   type="button"
                 >
-                  <span>{emoji}</span>
-                  {count > 0 && <span>{count}</span>}
+                  <span>{r.emoji}</span>
+                  <span>{r.count}</span>
                 </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1 opacity-0 transition group-hover:opacity-100">
-          {isOwn && !editing && (
-            <button
-              className="rounded px-2 py-1 text-xs text-muted hover:bg-white/10 hover:text-white"
-              onClick={() => {
-                setDraft(message.rawContent);
-                setEditing(true);
-              }}
-              type="button"
-            >
-              Sửa
-            </button>
+              ))}
+            </div>
           )}
-          <button
-            className="rounded px-2 py-1 text-xs text-red-300 hover:bg-red-500/15"
-            onClick={() => void deleteMessage(channelId, message.id)}
-            type="button"
-          >
-            Xóa
-          </button>
         </div>
       </div>
     </article>
@@ -177,6 +362,10 @@ function MessageRow({
 export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
+  const members = useEngagementUiStore((s) => s.members);
+  const membersById = useEngagementUiStore((s) => s.membersById);
+  const fetchNodeHealth = useEngagementUiStore((s) => s.fetchNodeHealth);
+
   const messages = useMessageStore((s) => s.messages);
   const hasMore = useMessageStore((s) => s.hasMore);
   const loading = useMessageStore((s) => s.loading);
@@ -184,71 +373,139 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
   const sending = useMessageStore((s) => s.sending);
   const error = useMessageStore((s) => s.error);
   const systemNotice = useMessageStore((s) => s.systemNotice);
+  const typingUsers = useMessageStore((s) => s.typingUsers);
   const loadHistory = useMessageStore((s) => s.loadHistory);
   const loadOlder = useMessageStore((s) => s.loadOlder);
   const sendMessage = useMessageStore((s) => s.sendMessage);
+  const sendTyping = useMessageStore((s) => s.sendTyping);
   const applyRealtimePacket = useMessageStore((s) => s.applyRealtimePacket);
+  const pruneExpiredTyping = useMessageStore((s) => s.pruneExpiredTyping);
   const clearNotices = useMessageStore((s) => s.clearNotices);
-  const clearUnreadMentions = useMessageStore((s) => s.clearUnreadMentions);
 
   const [input, setInput] = useState("");
+  const [replyTarget, setReplyTarget] = useState<{ id: string; author: string; snippet: string } | null>(null);
   const [wsStatus, setWsStatus] = useState<"connected" | "reconnecting" | "error">("reconnecting");
+  const [uploading, setUploading] = useState(false);
+  const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const lastTypingSentRef = useRef<number>(0);
 
   useEffect(() => {
     void loadHistory(channel.id);
-    clearUnreadMentions(channel.id);
-  }, [channel.id, clearUnreadMentions, loadHistory]);
+    setReplyTarget(null);
+  }, [channel.id, loadHistory]);
 
   useEffect(() => {
     if (!token) return;
-    return connectChannelChat(channel.id, token, applyRealtimePacket, setWsStatus);
-  }, [channel.id, token, applyRealtimePacket]);
+    return connectChannelChat(channel.id, token, applyRealtimePacket, (nextStatus) => {
+      setWsStatus(nextStatus);
+      if (nextStatus === "connected") {
+        void fetchNodeHealth();
+      }
+    });
+  }, [channel.id, token, applyRealtimePacket, fetchNodeHealth]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => pruneExpiredTyping(), 1500);
+    return () => window.clearInterval(timer);
+  }, [pruneExpiredTyping]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
+  // Slash Command & @Mention autocomplete state
+  const showSlashPopup = input.startsWith("/") && !input.includes(" ");
+  const filteredSlash = useMemo(() => {
+    if (!showSlashPopup) return [];
+    const q = input.toLowerCase();
+    return SLASH_COMMANDS.filter((item) => item.cmd.toLowerCase().startsWith(q));
+  }, [input, showSlashPopup]);
+
+  const mentionMatch = input.match(/(?:^|\s)@([^\s]*)$/);
+  const filteredMembers = useMemo(() => {
+    if (!mentionMatch || showSlashPopup) return [];
+    const q = mentionMatch[1].toLowerCase();
+    return members
+      .filter((m) => m.displayName.toLowerCase().includes(q) || m.userId.includes(q))
+      .slice(0, 6);
+  }, [mentionMatch, members, showSlashPopup]);
+
+  const activeTypers = Object.entries(typingUsers)
+    .filter(([uid]) => uid !== user?.userId)
+    .map(([, info]) => info.displayName);
+
+  const handleInputChange = (val: string) => {
+    setInput(val);
+    const now = Date.now();
+    if (val.trim() && !val.startsWith("/") && now - lastTypingSentRef.current > 2500) {
+      lastTypingSentRef.current = now;
+      void sendTyping(channel.id, user?.displayName ?? "Ai đó");
+    }
+  };
+
+  const insertMention = (member: ServerMemberProfile) => {
+    setInput((prev) => prev.replace(/@([^\s]*)$/, `@${member.userId} `));
+  };
+
+  const handleUploadFile = async (selectedFile: File) => {
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      formData.append("channelId", channel.id);
+      const res = await http.post<ApiEnvelope<{ fileName: string; publicUrl: string }>>(
+        "/engagement/attachments",
+        formData,
+        { headers: { "Content-Type": "multipart/form-data" } },
+      );
+      const uploaded = res.data.data;
+      await sendMessage(channel.id, `📎 ${uploaded.fileName}\n${uploaded.publicUrl}`);
+    } catch {
+      // Handled via store error
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed || sending) return;
+    let payload = trimmed;
+    if (replyTarget && !trimmed.startsWith("/")) {
+      const cleanSnippet = replyTarget.snippet.replace(/[\[\]\|\n]/g, " ").slice(0, 70);
+      payload = `[[REPLY:${replyTarget.id}|${replyTarget.author}|${cleanSnippet}]]\n${trimmed}`;
+    }
     try {
-      await sendMessage(channel.id, trimmed);
+      await sendMessage(channel.id, payload);
       setInput("");
+      setReplyTarget(null);
     } catch {
-      // Error state is already shown in banner
+      // Error banner already shown
     }
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* Realtime status & Slash Command hints */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 bg-black/15 px-5 py-2 text-xs text-muted">
-        <span>
-          Lệnh nhanh: <code className="text-slate-300">/clear 20</code> ·{" "}
-          <code className="text-slate-300">/slowmode 10</code> ·{" "}
-          <code className="text-slate-300">/mute @id</code> ·{" "}
-          <code className="text-slate-300">/unmute @id</code> · Spoiler:{" "}
-          <code className="text-slate-300">||ẩn||</code>
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className={`h-2 w-2 rounded-full ${
-              wsStatus === "connected" ? "bg-emerald-400" : "bg-amber-400"
-            }`}
-          />
-          {wsStatus === "connected" ? "Chat Realtime Ready" : "Đang kết nối lại..."}
-        </span>
-      </div>
+    <div className="relative flex min-h-0 flex-1 flex-col bg-[#313338]">
+      {/* Reconnecting Banner */}
+      {wsStatus !== "connected" && (
+        <div className="bg-amber-500/20 px-4 py-1 text-center text-xs font-medium text-amber-200">
+          Đang đồng bộ lại kết nối WebSocket đa node (Failover)...
+        </div>
+      )}
 
-      {/* Banners for Moderation / Slash Command results */}
+      {/* Moderation / Slash Command Feedback Banner */}
       {(error || systemNotice) && (
         <div
-          className={`mx-5 mt-3 flex items-center justify-between rounded-lg border px-4 py-2 text-xs ${
+          className={`mx-4 mt-3 flex items-center justify-between rounded-lg border px-4 py-2 text-xs ${
             error
-              ? "border-red-400/30 bg-red-500/10 text-red-200"
-              : "border-emerald-400/30 bg-emerald-500/10 text-emerald-200"
+              ? "border-[#f23f43]/40 bg-[#f23f43]/15 text-red-200"
+              : "border-[#23a55a]/40 bg-[#23a55a]/15 text-emerald-200"
           }`}
         >
           <span>{error ?? systemNotice}</span>
@@ -258,8 +515,8 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
         </div>
       )}
 
-      {/* Message List (Cursor Pagination) */}
-      <div className="flex-1 overflow-y-auto px-4 py-4">
+      {/* Message Stream (Snowflake Cursor Pagination) */}
+      <div className="flex-1 overflow-y-auto py-4">
         {hasMore && (
           <div className="mb-4 flex justify-center">
             <button
@@ -268,52 +525,225 @@ export function ChatPanel({ channel }: { channel: ChannelNodeDto }) {
               onClick={() => void loadOlder()}
               type="button"
             >
-              {loadingOlder ? "Đang tải tin cũ..." : "Tải thêm tin nhắn cũ (Cursor)"}
+              {loadingOlder ? "Đang tải tin cũ..." : "Tải thêm tin nhắn cũ"}
             </button>
           </div>
         )}
 
         {loading ? (
-          <p className="py-12 text-center text-sm text-muted">Đang tải lịch sử tin nhắn...</p>
+          <p className="py-12 text-center text-sm text-[#949ba4]">Đang tải lịch sử tin nhắn...</p>
         ) : messages.length === 0 ? (
-          <div className="py-16 text-center">
-            <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full bg-panel text-2xl text-muted">
+          <div className="px-6 py-12">
+            <div className="mb-4 grid h-16 w-16 place-items-center rounded-full bg-[#404249] text-4xl font-bold text-white">
               #
             </div>
-            <h3 className="text-lg font-bold text-white">Chào mừng đến #{channel.name}</h3>
-            <p className="mt-1 text-sm text-muted">Hãy gửi tin nhắn đầu tiên hoặc thử lệnh /slowmode 5.</p>
+            <h3 className="text-3xl font-extrabold text-white">Chào mừng đến #{channel.name}!</h3>
+            <p className="mt-2 text-sm text-[#949ba4]">
+              Đây là khởi đầu của kênh #{channel.name}. Hãy gửi tin nhắn đầu tiên, gõ{" "}
+              <code className="rounded bg-[#2b2d31] px-1.5 py-0.5 text-slate-200">/</code> để dùng lệnh nhanh, hoặc{" "}
+              <code className="rounded bg-[#2b2d31] px-1.5 py-0.5 text-slate-200">@</code> để nhắc tên thành viên.
+            </p>
           </div>
         ) : (
-          <div className="space-y-1">
-            {messages.map((msg) => (
-              <MessageRow
-                channelId={channel.id}
-                currentUserId={user?.userId ?? ""}
-                key={msg.id}
-                message={msg}
-              />
-            ))}
+          <div>
+            {messages.map((msg, index) => {
+              const prev = index > 0 ? messages[index - 1] : null;
+              const withinFiveMins =
+                prev != null &&
+                prev.senderId === msg.senderId &&
+                Math.abs(new Date(msg.createdAt).getTime() - new Date(prev.createdAt).getTime()) < 5 * 60 * 1000;
+              return (
+                <MessageRow
+                  channelId={channel.id}
+                  compact={withinFiveMins}
+                  currentUserId={user?.userId ?? ""}
+                  key={msg.id}
+                  membersById={membersById}
+                  message={msg}
+                  onPreviewImage={setLightboxUrl}
+                  onReply={(targetMsg, authorName) => {
+                    const parsed = parseReply(targetMsg.rawContent);
+                    setReplyTarget({
+                      id: targetMsg.id,
+                      author: authorName,
+                      snippet: parsed ? parsed.body : targetMsg.rawContent,
+                    });
+                  }}
+                />
+              );
+            })}
           </div>
         )}
         <div ref={bottomRef} />
       </div>
 
-      {/* Message / Slash Command Composer */}
-      <form className="border-t border-black/30 p-4" onSubmit={(e) => void handleSubmit(e)}>
-        <div className="flex items-center gap-3">
+      {/* Composer Area */}
+      <div className="relative shrink-0 px-4 pb-4 pt-1">
+        {/* Slash Command Autocomplete Popup */}
+        {filteredSlash.length > 0 && (
+          <div className="absolute bottom-full left-4 right-4 z-30 mb-2 rounded-lg border border-black/40 bg-[#2b2d31] p-2 shadow-2xl">
+            <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#949ba4]">
+              Slash Commands (Command Pattern)
+            </p>
+            {filteredSlash.map((item) => (
+              <button
+                className="flex w-full items-center justify-between rounded px-2.5 py-2 text-left text-sm hover:bg-[#404249]"
+                key={item.cmd}
+                onClick={() => setInput(item.cmd)}
+                type="button"
+              >
+                <span className="font-mono font-semibold text-white">{item.cmd}</span>
+                <span className="ml-4 truncate text-xs text-[#949ba4]">{item.desc}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* @Mention Autocomplete Popup */}
+        {filteredMembers.length > 0 && (
+          <div className="absolute bottom-full left-4 right-4 z-30 mb-2 rounded-lg border border-black/40 bg-[#2b2d31] p-2 shadow-2xl">
+            <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#949ba4]">
+              Nhắc tên thành viên
+            </p>
+            {filteredMembers.map((m) => (
+              <button
+                className="flex w-full items-center gap-2.5 rounded px-2.5 py-1.5 text-left hover:bg-[#404249]"
+                key={m.userId}
+                onClick={() => insertMention(m)}
+                type="button"
+              >
+                <span
+                  className={`grid h-6 w-6 place-items-center rounded-full text-[11px] font-bold text-white ${avatarBgColor(
+                    m.userId,
+                  )}`}
+                >
+                  {m.displayName.slice(0, 1).toUpperCase()}
+                </span>
+                <span className={`text-sm font-medium ${roleTextColor(m.roleName)}`}>{m.displayName}</span>
+                <span className="ml-auto text-xs text-[#949ba4]">{m.roleName}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Active Reply Banner */}
+        {replyTarget && (
+          <div className="flex items-center justify-between rounded-t-lg bg-[#2b2d31] px-4 py-1.5 text-xs text-[#b5bac1]">
+            <span className="truncate">
+              Đang trả lời <strong className="text-white">{replyTarget.author}</strong>:{" "}
+              <span className="opacity-75">{replyTarget.snippet}</span>
+            </span>
+            <button
+              className="ml-3 text-[#949ba4] hover:text-white"
+              onClick={() => setReplyTarget(null)}
+              type="button"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {/* Discord Rounded Pill Composer (#383A40) */}
+        <form
+          className={`flex items-center gap-2 bg-[#383a40] px-3 py-2 ${
+            replyTarget ? "rounded-b-xl" : "rounded-xl"
+          }`}
+          onSubmit={(e) => void handleSubmit(e)}
+        >
           <input
-            className="field flex-1"
+            accept="image/*,.pdf,.txt"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) void handleUploadFile(f);
+            }}
+            ref={fileInputRef}
+            type="file"
+          />
+          <button
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#b5bac1] text-base font-bold text-[#383a40] transition hover:bg-white"
+            disabled={uploading}
+            onClick={() => fileInputRef.current?.click()}
+            title="Đính kèm ảnh / tệp tin"
+            type="button"
+          >
+            {uploading ? "…" : "+"}
+          </button>
+
+          <input
+            className="min-w-0 flex-1 bg-transparent text-[15px] text-[#f2f3f5] placeholder-[#949ba4] outline-none"
             disabled={sending}
             maxLength={2000}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder={`Nhắn vào #${channel.name} hoặc gõ /slowmode 10, /clear 20, /mute @userId...`}
+            onChange={(e) => handleInputChange(e.target.value)}
+            placeholder={`Nhắn tin tới #${channel.name} (gõ / lệnh, @ nhắc tên, ||spoiler||)`}
             value={input}
           />
-          <button className="primary-button px-5" disabled={sending || !input.trim()} type="submit">
-            {sending ? "Đang gửi..." : "Gửi"}
+
+          <div className="relative">
+            <button
+              className="grid h-8 w-8 place-items-center rounded text-lg text-[#b5bac1] hover:text-white"
+              onClick={() => setComposerEmojiOpen((o) => !o)}
+              title="Chèn emoji"
+              type="button"
+            >
+              ☺
+            </button>
+            {composerEmojiOpen && (
+              <div className="absolute bottom-10 right-0 z-30 flex gap-1 rounded-lg border border-black/40 bg-[#1e1f22] p-2 shadow-2xl">
+                {QUICK_EMOJIS.map((emoji) => (
+                  <button
+                    className="grid h-8 w-8 place-items-center rounded text-lg hover:bg-[#404249]"
+                    key={emoji}
+                    onClick={() => {
+                      setInput((prev) => prev + emoji);
+                      setComposerEmojiOpen(false);
+                    }}
+                    type="button"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            className="rounded-lg bg-[#5865f2] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#4752c4] disabled:opacity-40"
+            disabled={sending || !input.trim()}
+            type="submit"
+          >
+            Gửi
           </button>
+        </form>
+
+        {/* Live Typing Indicator Bar */}
+        <div className="mt-1 h-4 px-1 text-xs text-[#b5bac1]">
+          {activeTypers.length > 0 && (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex gap-0.5">
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white [animation-delay:120ms]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-white [animation-delay:240ms]" />
+              </span>
+              <strong>{activeTypers.join(", ")}</strong> đang nhập...
+            </span>
+          )}
         </div>
-      </form>
+      </div>
+
+      {/* Fullscreen Image Lightbox */}
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6 backdrop-blur-sm"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <img
+            alt="Xem ảnh phóng to"
+            className="max-h-[90vh] max-w-[90vw] rounded-lg shadow-2xl"
+            src={lightboxUrl}
+          />
+        </div>
+      )}
     </div>
   );
 }

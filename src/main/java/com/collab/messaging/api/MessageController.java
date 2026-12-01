@@ -95,6 +95,18 @@ public class MessageController {
         return ApiResponse.ok(summary);
     }
 
+    @PostMapping("/typing")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void sendTyping(
+            @PathVariable Long channelId,
+            @RequestBody(required = false) java.util.Map<String, String> body,
+            Principal principal
+    ) {
+        Long userId = requireUserId(principal);
+        String displayName = body != null ? body.get("displayName") : null;
+        commandService.broadcastTyping(channelId, userId, displayName);
+    }
+
     private Long requireUserId(Principal principal) {
         if (principal == null || principal.getName() == null) {
             throw new MessagingDomainException("UNAUTHORIZED", "Vui lòng đăng nhập để sử dụng tính năng chat.");

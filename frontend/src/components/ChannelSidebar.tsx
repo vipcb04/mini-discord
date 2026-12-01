@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ChannelNodeDto, ServerMembership } from "../types/workspace";
 
 interface ChannelSidebarProps {
@@ -12,11 +12,12 @@ interface ChannelSidebarProps {
   onCreateContent: () => void;
   onCreateInvite: () => void;
   onReload: () => void;
+  footer?: ReactNode;
 }
 
 const channelIcon = (type: ChannelNodeDto["type"]): string => {
-  if (type === "ANNOUNCEMENT") return "▤";
-  if (type === "READ_ONLY") return "▧";
+  if (type === "ANNOUNCEMENT") return "📢";
+  if (type === "READ_ONLY") return "📖";
   return "#";
 };
 
@@ -31,18 +32,31 @@ function ChannelRow({
   unreadCount: number;
   onSelectChannel: (channel: ChannelNodeDto) => void;
 }) {
+  const isSelected = selectedChannelId === channel.id;
   return (
     <button
-      aria-pressed={selectedChannelId === channel.id}
-      className={`group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
-        selectedChannelId === channel.id ? "bg-white/10 text-white" : "text-muted hover:bg-white/5 hover:text-slate-200"
+      aria-pressed={isSelected}
+      className={`group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[15px] transition ${
+        isSelected
+          ? "bg-[#404249] font-medium text-white"
+          : "text-[#949ba4] hover:bg-[#35373c] hover:text-[#dbdee1]"
       }`}
       onClick={() => onSelectChannel(channel)}
     >
-      <span className="w-4 text-center text-base">{channelIcon(channel.type)}</span>
-      <span className={`min-w-0 flex-1 truncate ${unreadCount > 0 ? "font-bold text-white" : ""}`}>{channel.name}</span>
-      {unreadCount > 0 && <span className="rounded-full bg-indigo-500 px-1.5 py-0.5 text-[10px] text-white">{unreadCount}</span>}
-      {channel.locked && <span aria-label="Kênh bị khóa" className="text-xs text-amber-300">▣</span>}
+      <span className="w-4 text-center text-base opacity-75">{channelIcon(channel.type)}</span>
+      <span className={`min-w-0 flex-1 truncate ${unreadCount > 0 ? "font-bold text-white" : ""}`}>
+        {channel.name}
+      </span>
+      {unreadCount > 0 && (
+        <span className="rounded-full bg-[#f23f43] px-1.5 py-0.5 text-[10px] font-bold text-white">
+          {unreadCount}
+        </span>
+      )}
+      {channel.locked && (
+        <span aria-label="Kênh bị khóa" className="text-xs text-amber-300" title="Kênh giới hạn quyền">
+          🔒
+        </span>
+      )}
     </button>
   );
 }
@@ -58,6 +72,7 @@ export function ChannelSidebar({
   onCreateContent,
   onCreateInvite,
   onReload,
+  footer,
 }: ChannelSidebarProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
 
@@ -71,42 +86,58 @@ export function ChannelSidebar({
   };
 
   return (
-    <aside className="flex w-64 shrink-0 flex-col bg-[#2b2d31]">
-      <div className="flex h-14 items-center justify-between border-b border-black/20 px-4 shadow-sm">
-        <h1 className="truncate font-bold text-white">{server?.name ?? "Workspace"}</h1>
+    <aside className="flex w-60 shrink-0 flex-col bg-[#2b2d31]">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-black/30 px-4 shadow-sm">
+        <h1 className="truncate text-[15px] font-bold text-white">{server?.name ?? "Mini Discord"}</h1>
         {server?.admin && (
-          <button aria-label="Tạo category hoặc channel" className="text-xl text-muted hover:text-white" onClick={onCreateContent}>
-            +
-          </button>
-        )}
-      </div>
-      {server?.admin && (
-        <div className="flex gap-2 border-b border-black/20 p-3">
-          <button className="secondary-button flex-1 px-2 py-2 text-xs" onClick={onCreateContent}>＋ Tạo</button>
-          <button className="secondary-button px-2 py-2 text-xs" onClick={onCreateInvite}>Mã mời</button>
-        </div>
-      )}
-      <div className="flex-1 space-y-3 overflow-y-auto p-3">
-        {loading && <p className="px-2 py-3 text-sm text-muted">Đang tải cây kênh...</p>}
-        {error && (
-          <div className="rounded-lg bg-red-500/10 p-3 text-sm text-red-200">
-            <p>{error}</p>
-            <button className="mt-2 underline" onClick={onReload}>Thử lại</button>
+          <div className="flex items-center gap-1">
+            <button
+              aria-label="Mời thành viên"
+              className="grid h-7 w-7 place-items-center rounded text-sm text-[#949ba4] hover:bg-white/10 hover:text-white"
+              onClick={onCreateInvite}
+              title="Tạo mã mời 6 ký tự"
+              type="button"
+            >
+              👤+
+            </button>
+            <button
+              aria-label="Tạo category hoặc channel"
+              className="grid h-7 w-7 place-items-center rounded text-lg text-[#949ba4] hover:bg-white/10 hover:text-white"
+              onClick={onCreateContent}
+              title="Tạo Category / Channel"
+              type="button"
+            >
+              +
+            </button>
           </div>
         )}
-        {!loading && !error && !server && <p className="px-2 py-3 text-sm text-muted">Tạo hoặc tham gia server để bắt đầu.</p>}
+      </div>
+
+      <div className="flex-1 space-y-4 overflow-y-auto px-2 py-3">
+        {loading && <p className="px-2 py-3 text-xs text-muted">Đang tải cây kênh...</p>}
+        {error && (
+          <div className="rounded-lg bg-red-500/10 p-3 text-xs text-red-200">
+            <p>{error}</p>
+            <button className="mt-2 underline" onClick={onReload}>
+              Thử lại
+            </button>
+          </div>
+        )}
+        {!loading && !error && !server && (
+          <p className="px-2 py-3 text-xs text-muted">Tạo hoặc tham gia server ở thanh bên trái.</p>
+        )}
         {!loading && !error && server && nodes.length === 0 && (
-          <p className="px-2 py-3 text-sm text-muted">Chưa có kênh nào hiển thị với tài khoản này.</p>
+          <p className="px-2 py-3 text-xs text-muted">Chưa có kênh nào hiển thị.</p>
         )}
         {nodes.map((node) =>
           node.type === "CATEGORY" ? (
             <section key={node.id}>
               <button
                 aria-expanded={!collapsed.has(node.id)}
-                className="mb-1 flex w-full items-center gap-1 px-1 text-[11px] font-bold uppercase tracking-wide text-muted hover:text-slate-200"
+                className="mb-1 flex w-full items-center gap-1 px-1 text-[11px] font-bold uppercase tracking-wider text-[#949ba4] hover:text-[#dbdee1]"
                 onClick={() => toggleCategory(node.id)}
               >
-                <span className="w-3">{collapsed.has(node.id) ? "›" : "⌄"}</span>
+                <span className="w-3 text-[10px]">{collapsed.has(node.id) ? "▸" : "▾"}</span>
                 <span className="flex-1 truncate text-left">{node.name}</span>
               </button>
               {!collapsed.has(node.id) && (
@@ -134,6 +165,8 @@ export function ChannelSidebar({
           ),
         )}
       </div>
+
+      {footer}
     </aside>
   );
 }

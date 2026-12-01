@@ -17,4 +17,8 @@ public interface MemberRepositoryPort {
     List<MemberRolePermission> findRolePermissions(Long serverId, Long userId);
 
     List<Long> findMemberIdsByRole(Long serverId, Long roleId);
+
+    default List<Long> findMemberUserIds(Long serverId) {
+        return List.of();
+    }
 }

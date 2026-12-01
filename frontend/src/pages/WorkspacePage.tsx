@@ -1,16 +1,19 @@
+import { Client, type IMessage } from "@stomp/stompjs";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChannelSidebar } from "../components/ChannelSidebar";
 import { ChatPanel } from "../components/ChatPanel";
-import { EngagementPanel } from "../components/EngagementPanel";
 import { Dialog } from "../components/Dialog";
+import { EngagementPanel, type RightPanelMode } from "../components/EngagementPanel";
 import { PermissionDialog } from "../components/PermissionDialog";
 import { ProfileDialog } from "../components/ProfileDialog";
 import { ServerRail } from "../components/ServerRail";
-import { connectAclUpdates } from "../lib/ws/aclClient";
+import { UserPanel } from "../components/UserPanel";
 import { errorMessage, http } from "../lib/api/http";
+import { connectAclUpdates } from "../lib/ws/aclClient";
 import { useAuthStore } from "../stores/authStore";
 import { useChannelTreeStore } from "../stores/channelTreeStore";
+import { useEngagementUiStore } from "../stores/engagementUiStore";
 import { useMessageStore } from "../stores/messageStore";
 import { useServerStore } from "../stores/serverStore";
 import type {
@@ -301,8 +304,6 @@ function InviteDialog({ serverId, onClose }: { serverId: string; onClose: () => 
 export function WorkspacePage() {
   const navigate = useNavigate();
   const token = useAuthStore((state) => state.token);
-  const user = useAuthStore((state) => state.user);
-  const unreadMentions = useMessageStore((state) => state.unreadMentions);
   const logout = useAuthStore((state) => state.logout);
   const servers = useServerStore((state) => state.servers);
   const serverLoading = useServerStore((state) => state.loading);
@@ -316,11 +317,28 @@ export function WorkspacePage() {
   const treeError = useChannelTreeStore((state) => state.error);
   const fetchTree = useChannelTreeStore((state) => state.fetchTree);
   const clearTree = useChannelTreeStore((state) => state.clear);
+  const unreadMentions = useMessageStore((state) => state.unreadMentions);
+  const addUnreadMention = useMessageStore((state) => state.addUnreadMention);
+
+  const fetchMembers = useEngagementUiStore((s) => s.fetchMembers);
+  const fetchPresence = useEngagementUiStore((s) => s.fetchPresence);
+  const fetchNodeHealth = useEngagementUiStore((s) => s.fetchNodeHealth);
+  const sendHeartbeat = useEngagementUiStore((s) => s.sendHeartbeat);
+  const pushNotification = useEngagementUiStore((s) => s.pushNotification);
+  const clearServerMembers = useEngagementUiStore((s) => s.clearServerMembers);
+  const unreadInboxCount = useEngagementUiStore((s) => s.unreadInboxCount);
+  const markInboxRead = useEngagementUiStore((s) => s.markInboxRead);
+  const activeToast = useEngagementUiStore((s) => s.activeToast);
+  const clearToast = useEngagementUiStore((s) => s.clearToast);
+  const nodeInstanceId = useEngagementUiStore((s) => s.nodeInstanceId);
+
   const [dialog, setDialog] = useState<DialogMode>(null);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
   const [permissionChannel, setPermissionChannel] = useState<ChannelNodeDto | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [realtimeState, setRealtimeState] = useState("Đang kết nối");
+  const [rightPanel, setRightPanel] = useState<RightPanelMode>("members");
+  const [headerSearchInput, setHeaderSearchInput] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
 
   const currentServer = servers.find((server) => server.id === selectedServerId) ?? null;
   const activeChannel = useMemo(
@@ -330,34 +348,84 @@ export function WorkspacePage() {
 
   useEffect(() => {
     void fetchServers().catch(() => undefined);
-  }, [fetchServers]);
+    void fetchNodeHealth();
+  }, [fetchServers, fetchNodeHealth]);
 
   useEffect(() => {
     setSelectedChannelId(null);
     if (!selectedServerId) {
       clearTree();
+      clearServerMembers();
       return;
     }
     clearTree();
     void fetchTree(selectedServerId).catch(() => undefined);
-  }, [selectedServerId, clearTree, fetchTree]);
+    void fetchMembers(selectedServerId);
+    void fetchPresence();
+  }, [selectedServerId, clearTree, clearServerMembers, fetchTree, fetchMembers, fetchPresence]);
 
+  // ACL Realtime updates
   useEffect(() => {
-    if (!selectedServerId || !token) {
-      setRealtimeState("Ngoại tuyến");
-      return;
-    }
-    setRealtimeState("Đang kết nối");
+    if (!selectedServerId || !token) return;
     return connectAclUpdates(
       selectedServerId,
       token,
       () => {
-        setRealtimeState("Đã đồng bộ");
-        void fetchTree(selectedServerId).catch(() => setRealtimeState("Không thể cập nhật"));
+        void fetchTree(selectedServerId).catch(() => undefined);
+        void fetchMembers(selectedServerId);
       },
-      setRealtimeState,
+      () => undefined,
     );
-  }, [fetchTree, selectedServerId, token]);
+  }, [fetchTree, fetchMembers, selectedServerId, token]);
+
+  // Presence Heartbeat & Member Presence Poll
+  useEffect(() => {
+    if (!token) return;
+    const tick = () => {
+      void sendHeartbeat(selectedChannelId);
+      void fetchPresence();
+    };
+    tick();
+    const interval = window.setInterval(tick, 20_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [token, selectedChannelId, sendHeartbeat, fetchPresence]);
+
+  // Personal @mention Notification WS
+  useEffect(() => {
+    if (!token) return;
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const client = new Client({
+      brokerURL: `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}`,
+      reconnectDelay: 3000,
+      heartbeatIncoming: 10_000,
+      heartbeatOutgoing: 10_000,
+      onConnect: () => {
+        client.subscribe("/user/queue/notifications", (frame: IMessage) => {
+          try {
+            const payload = JSON.parse(frame.body) as { channelId: string; snippet: string };
+            pushNotification(payload.channelId, payload.snippet);
+            addUnreadMention(payload.channelId);
+          } catch {
+            // Ignore malformed notification
+          }
+        });
+      },
+    });
+    client.activate();
+    return () => {
+      void client.deactivate();
+    };
+  }, [token, pushNotification, addUnreadMention]);
+
+  useEffect(() => {
+    if (!activeToast) return;
+    const timer = window.setTimeout(() => clearToast(), 5000);
+    return () => window.clearTimeout(timer);
+  }, [activeToast, clearToast]);
 
   const signOut = () => {
     logout();
@@ -365,11 +433,15 @@ export function WorkspacePage() {
   };
 
   const refreshTree = async () => {
-    if (selectedServerId) await fetchTree(selectedServerId);
+    if (selectedServerId) {
+      await fetchTree(selectedServerId);
+      await fetchMembers(selectedServerId);
+    }
   };
 
   return (
-    <main className="flex h-screen min-h-[480px] overflow-hidden bg-canvas text-slate-200">
+    <main className="flex h-screen min-h-[480px] overflow-hidden bg-[#313338] text-[#dbdee1]">
+      {/* Column 1: Server Rail (#1E1F22) */}
       <ServerRail
         error={serverError}
         loading={serverLoading}
@@ -380,8 +452,17 @@ export function WorkspacePage() {
         selectedId={selectedServerId}
         servers={servers}
       />
+
+      {/* Column 2: Channel Sidebar (#2B2D31) + Bottom User Panel (#232428) */}
       <ChannelSidebar
         error={treeError}
+        footer={
+          <UserPanel
+            activeChannelId={selectedChannelId}
+            onOpenProfile={() => setProfileOpen(true)}
+            onSignOut={signOut}
+          />
+        }
         loading={treeLoading}
         nodes={tree?.nodes ?? []}
         onCreateContent={() => setDialog("create-content")}
@@ -389,57 +470,131 @@ export function WorkspacePage() {
         onReload={() => void refreshTree().catch(() => undefined)}
         onSelectChannel={(channel) => setSelectedChannelId(channel.id)}
         selectedChannelId={selectedChannelId}
-        unreadMentions={unreadMentions}
         server={currentServer}
+        unreadMentions={unreadMentions}
       />
 
-      <section className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-black/30 px-5 shadow-sm">
-          <div className="flex min-w-0 items-center gap-3">
+      {/* Column 3 & 4: Main Chat + Right Members/Search/Inbox Drawer */}
+      <section className="flex min-w-0 flex-1 flex-col bg-[#313338]">
+        {/* Discord Top Header (#313338) */}
+        <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-black/30 px-4 shadow-sm">
+          <div className="flex min-w-0 items-center gap-2.5">
             {activeChannel ? (
               <>
-                <span className="text-xl text-muted">{activeChannel.type === "ANNOUNCEMENT" ? "▤" : "#"}</span>
-                <h2 className="truncate font-bold text-white">{activeChannel.name}</h2>
-                {activeChannel.locked && <span className="text-xs text-amber-300">Kênh giới hạn</span>}
+                <span className="text-xl font-semibold text-[#80848e]">
+                  {activeChannel.type === "ANNOUNCEMENT" ? "📢" : "#"}
+                </span>
+                <h2 className="truncate text-[15px] font-bold text-white">{activeChannel.name}</h2>
+                {activeChannel.locked && (
+                  <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                    Giới hạn quyền
+                  </span>
+                )}
               </>
             ) : (
-              <h2 className="truncate font-bold text-white">{currentServer?.name ?? "Workspace"}</h2>
+              <h2 className="truncate text-[15px] font-bold text-white">
+                {currentServer?.name ?? "Mini Discord"}
+              </h2>
             )}
           </div>
-          <div className="flex items-center gap-4">
-            <span className="hidden text-xs text-muted sm:inline-flex sm:items-center sm:gap-2">
-              <span className={`h-2 w-2 rounded-full ${realtimeState === "Đã đồng bộ" ? "bg-emerald-400" : "bg-amber-300"}`} />
-              {realtimeState}
-            </span>
+
+          <div className="flex items-center gap-2">
+            {/* Live Multi-Node Indicator (for Failover Demo!) */}
+            {nodeInstanceId && (
+              <span
+                className="hidden items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300 sm:inline-flex"
+                title="Backend Instance hiện đang phục vụ qua Nginx Load Balancer"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                {nodeInstanceId}
+              </span>
+            )}
+
             {currentServer?.admin && activeChannel && (
-              <button className="secondary-button px-3 py-1.5 text-xs" onClick={() => setPermissionChannel(activeChannel)}>
-                Quyền kênh
+              <button
+                className="rounded px-2.5 py-1 text-xs font-medium text-[#b5bac1] hover:bg-white/10 hover:text-white"
+                onClick={() => setPermissionChannel(activeChannel)}
+                title="Cấu hình quyền kênh"
+                type="button"
+              >
+                🔒 Quyền
               </button>
             )}
-            <button
-              className="flex items-center gap-2 rounded-full bg-panel px-3 py-2 text-xs font-semibold text-slate-200"
-              onClick={() => setProfileOpen(true)}
-              title={user?.email}
-            >
-              {user?.avatarUrl ? (
-                <img alt="" className="h-6 w-6 rounded-full object-cover" src={user.avatarUrl} />
-              ) : (
-                <span className="grid h-6 w-6 place-items-center rounded-full bg-accent text-white">
-                  {user?.displayName.slice(0, 1).toUpperCase() || "?"}
-                </span>
-              )}
-              <span className="max-w-32 truncate">{user?.displayName ?? "Hồ sơ"}</span>
-            </button>
-            <button className="secondary-button px-3 py-1.5 text-xs" onClick={signOut}>
-              Thoát
-            </button>
+
+            {activeChannel && (
+              <>
+                {/* Inbox (@Mentions) Button */}
+                <button
+                  className={`relative grid h-8 w-8 place-items-center rounded text-base transition ${
+                    rightPanel === "inbox"
+                      ? "bg-[#404249] text-white"
+                      : "text-[#b5bac1] hover:bg-white/10 hover:text-white"
+                  }`}
+                  onClick={() => {
+                    if (rightPanel === "inbox") {
+                      setRightPanel("members");
+                    } else {
+                      markInboxRead();
+                      setRightPanel("inbox");
+                    }
+                  }}
+                  title="Hộp thư @Mentions"
+                  type="button"
+                >
+                  🔔
+                  {unreadInboxCount > 0 && (
+                    <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#f23f43] px-1 text-[10px] font-bold text-white">
+                      {unreadInboxCount}
+                    </span>
+                  )}
+                </button>
+
+                {/* Toggle Members Sidebar Button */}
+                <button
+                  className={`grid h-8 w-8 place-items-center rounded text-base transition ${
+                    rightPanel === "members"
+                      ? "bg-[#404249] text-white"
+                      : "text-[#b5bac1] hover:bg-white/10 hover:text-white"
+                  }`}
+                  onClick={() => setRightPanel((prev) => (prev === "members" ? null : "members"))}
+                  title="Ẩn/hiện danh sách thành viên"
+                  type="button"
+                >
+                  👥
+                </button>
+
+                {/* Discord Header Search Input */}
+                <form
+                  className="hidden sm:block"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setSubmittedSearch(headerSearchInput);
+                    setRightPanel("search");
+                  }}
+                >
+                  <input
+                    className="w-40 rounded bg-[#1e1f22] px-2.5 py-1 text-xs text-[#f2f3f5] placeholder-[#949ba4] outline-none transition focus:w-56 focus:ring-1 focus:ring-[#5865f2]"
+                    onChange={(e) => setHeaderSearchInput(e.target.value)}
+                    placeholder="Tìm kiếm..."
+                    value={headerSearchInput}
+                  />
+                </form>
+              </>
+            )}
           </div>
         </header>
 
         {activeChannel && !treeError ? (
           <div className="flex min-h-0 flex-1">
             <ChatPanel channel={activeChannel} />
-            <EngagementPanel channelId={activeChannel.id} />
+            {rightPanel && (
+              <EngagementPanel
+                channelId={activeChannel.id}
+                initialSearchQuery={submittedSearch}
+                mode={rightPanel}
+                onCloseDrawer={() => setRightPanel("members")}
+              />
+            )}
           </div>
         ) : (
           <div className="flex flex-1 items-center justify-center p-8">
@@ -451,18 +606,31 @@ export function WorkspacePage() {
               </div>
             ) : (
               <div className="max-w-md text-center">
-                <div className="mx-auto mb-5 grid h-20 w-20 place-items-center rounded-3xl bg-panel text-3xl text-accent">✦</div>
+                <div className="mx-auto mb-5 grid h-20 w-20 place-items-center rounded-3xl bg-[#2b2d31] text-3xl text-[#5865f2]">✦</div>
                 <h3 className="text-2xl font-bold text-white">
                   {currentServer ? `Chào mừng đến ${currentServer.name}` : "Chọn một server để bắt đầu"}
                 </h3>
-                <p className="mt-3 text-sm leading-6 text-muted">
-                  Chọn một kênh ở thanh bên. Bạn có thể tạo server mới hoặc tham gia bằng mã mời.
+                <p className="mt-3 text-sm leading-6 text-[#949ba4]">
+                  Chọn một kênh ở thanh bên trái, tạo server mới hoặc tham gia bằng mã mời 6 ký tự.
                 </p>
               </div>
             )}
           </div>
         )}
       </section>
+
+      {/* Floating Real-time @Mention Toast */}
+      {activeToast && (
+        <div className="fixed bottom-5 right-5 z-50 w-80 rounded-lg border border-[#5865f2]/40 bg-[#1e1f22] p-3.5 shadow-2xl">
+          <div className="flex items-center justify-between text-xs font-bold text-[#c9cdfb]">
+            <span>🔔 Bạn vừa được @mention</span>
+            <button className="text-[#949ba4] hover:text-white" onClick={clearToast} type="button">
+              ✕
+            </button>
+          </div>
+          <p className="mt-1 line-clamp-2 text-xs text-[#dbdee1]">{activeToast.snippet}</p>
+        </div>
+      )}
 
       {dialog === "create-server" && <CreateServerDialog onClose={() => setDialog(null)} />}
       {dialog === "join-server" && <JoinServerDialog onClose={() => setDialog(null)} />}

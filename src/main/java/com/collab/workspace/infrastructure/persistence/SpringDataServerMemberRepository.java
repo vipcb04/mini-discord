@@ -6,4 +6,5 @@ import java.util.List;
 
 public interface SpringDataServerMemberRepository extends JpaRepository<ServerMemberJpaEntity, ServerMemberId> {
     List<ServerMemberJpaEntity> findAllByIdUserId(Long userId);
+    List<ServerMemberJpaEntity> findAllByIdServerId(Long serverId);
 }

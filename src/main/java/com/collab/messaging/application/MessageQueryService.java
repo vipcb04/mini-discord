@@ -62,7 +62,7 @@ public class MessageQueryService {
         for (MessageRepositoryPort.StoredMessage stored : slice) {
             List<MessageRepositoryPort.StoredReaction> rawReactions =
                     reactionsByMsg.getOrDefault(stored.id(), List.of());
-            List<Message.ReactionSummary> reactions = List.of("👍", "❤️").stream()
+            List<Message.ReactionSummary> reactions = List.of("👍", "❤️", "😂", "😮", "🔥", "🎉").stream()
                     .map(emoji -> {
                         long count = rawReactions.stream().filter(r -> emoji.equals(r.emoji())).count();
                         boolean mine = rawReactions.stream()
