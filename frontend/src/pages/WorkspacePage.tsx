@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChannelSidebar } from "../components/ChannelSidebar";
+import { ChatPanel } from "../components/ChatPanel";
 import { Dialog } from "../components/Dialog";
 import { PermissionDialog } from "../components/PermissionDialog";
 import { ProfileDialog } from "../components/ProfileDialog";
@@ -431,32 +432,29 @@ export function WorkspacePage() {
           </div>
         </header>
 
-        <div className="flex flex-1 items-center justify-center p-8">
-          {treeError ? (
-            <div className="max-w-md rounded-xl border border-red-400/20 bg-red-500/10 p-6 text-center">
-              <h3 className="font-semibold text-red-200">Không tải được workspace</h3>
-              <p className="mt-2 text-sm text-red-100/80">{treeError}</p>
-              <button className="secondary-button mt-4" onClick={() => void refreshTree().catch(() => undefined)}>Thử lại</button>
-            </div>
-          ) : activeChannel ? (
-            <div className="max-w-lg text-center">
-              <div className="mx-auto mb-4 grid h-16 w-16 place-items-center rounded-full bg-panel text-3xl text-muted">#</div>
-              <h3 className="text-2xl font-bold text-white">{activeChannel.name}</h3>
-              <p className="mt-2 text-muted">Bạn đang xem kênh trong server {currentServer?.name}.</p>
-              <p className="mt-6 text-sm text-muted">Phần tin nhắn realtime thuộc module messaging.</p>
-            </div>
-          ) : (
-            <div className="max-w-md text-center">
-              <div className="mx-auto mb-5 grid h-20 w-20 place-items-center rounded-3xl bg-panel text-3xl text-accent">✦</div>
-              <h3 className="text-2xl font-bold text-white">
-                {currentServer ? `Chào mừng đến ${currentServer.name}` : "Chọn một server để bắt đầu"}
-              </h3>
-              <p className="mt-3 text-sm leading-6 text-muted">
-                Chọn một kênh ở thanh bên. Bạn có thể tạo server mới hoặc tham gia bằng mã mời.
-              </p>
-            </div>
-          )}
-        </div>
+        {activeChannel && !treeError ? (
+          <ChatPanel channel={activeChannel} />
+        ) : (
+          <div className="flex flex-1 items-center justify-center p-8">
+            {treeError ? (
+              <div className="max-w-md rounded-xl border border-red-400/20 bg-red-500/10 p-6 text-center">
+                <h3 className="font-semibold text-red-200">Không tải được workspace</h3>
+                <p className="mt-2 text-sm text-red-100/80">{treeError}</p>
+                <button className="secondary-button mt-4" onClick={() => void refreshTree().catch(() => undefined)}>Thử lại</button>
+              </div>
+            ) : (
+              <div className="max-w-md text-center">
+                <div className="mx-auto mb-5 grid h-20 w-20 place-items-center rounded-3xl bg-panel text-3xl text-accent">✦</div>
+                <h3 className="text-2xl font-bold text-white">
+                  {currentServer ? `Chào mừng đến ${currentServer.name}` : "Chọn một server để bắt đầu"}
+                </h3>
+                <p className="mt-3 text-sm leading-6 text-muted">
+                  Chọn một kênh ở thanh bên. Bạn có thể tạo server mới hoặc tham gia bằng mã mời.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {dialog === "create-server" && <CreateServerDialog onClose={() => setDialog(null)} />}

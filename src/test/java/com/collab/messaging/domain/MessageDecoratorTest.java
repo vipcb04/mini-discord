@@ -1,0 +1,21 @@
+package com.collab.messaging.domain;
+
+import com.collab.messaging.domain.decorator.MessageDecoratorPipeline;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class MessageDecoratorTest {
+
+    @Test
+    void wrapsSpoilerMentionAndEditedBadgeInOrder() {
+        String rendered = MessageDecoratorPipeline.render("Hey @42 check ||secret answer||!", true);
+        assertThat(rendered).isEqualTo("Hey [[MENTION:42]] check [[SPOILER:secret answer]]! (đã chỉnh sửa)");
+    }
+
+    @Test
+    void omitsEditedBadgeWhenNotEdited() {
+        String rendered = MessageDecoratorPipeline.render("Normal message", false);
+        assertThat(rendered).isEqualTo("Normal message");
+    }
+}

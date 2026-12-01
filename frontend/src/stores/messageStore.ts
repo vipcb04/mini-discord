@@ -1,0 +1,225 @@
+import axios from "axios";
+import { create } from "zustand";
+import { http } from "../lib/api/http";
+import type {
+  ApiEnvelope,
+  ChatMessageDto,
+  CursorPageResponse,
+  ReactionDto,
+  RealtimePacket,
+  SendMessageResponse,
+} from "../types/messaging";
+
+interface MessageState {
+  channelId: string | null;
+  messages: ChatMessageDto[];
+  nextCursor: string | null;
+  hasMore: boolean;
+  loading: boolean;
+  loadingOlder: boolean;
+  sending: boolean;
+  error: string | null;
+  systemNotice: string | null;
+  loadHistory: (channelId: string) => Promise<void>;
+  loadOlder: () => Promise<void>;
+  sendMessage: (channelId: string, content: string) => Promise<void>;
+  editMessage: (channelId: string, messageId: string, content: string) => Promise<void>;
+  deleteMessage: (channelId: string, messageId: string) => Promise<void>;
+  toggleReaction: (channelId: string, messageId: string, emoji: string) => Promise<void>;
+  applyRealtimePacket: (packet: RealtimePacket) => void;
+  clearNotices: () => void;
+}
+
+const extractError = (err: unknown): string => {
+  if (axios.isAxiosError(err)) {
+    const body = err.response?.data as { message?: string; detail?: string } | undefined;
+    return body?.message ?? body?.detail ?? err.message;
+  }
+  return err instanceof Error ? err.message : "Đã xảy ra lỗi không xác định.";
+};
+
+export const useMessageStore = create<MessageState>((set, get) => ({
+  channelId: null,
+  messages: [],
+  nextCursor: null,
+  hasMore: false,
+  loading: false,
+  loadingOlder: false,
+  sending: false,
+  error: null,
+  systemNotice: null,
+
+  loadHistory: async (channelId) => {
+    set({
+      channelId,
+      messages: [],
+      nextCursor: null,
+      hasMore: false,
+      loading: true,
+      error: null,
+      systemNotice: null,
+    });
+    try {
+      const res = await http.get<ApiEnvelope<CursorPageResponse>>(`/channels/${channelId}/messages`);
+      const page = res.data.data;
+      set({
+        messages: page.messages,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore,
+        loading: false,
+      });
+    } catch (err) {
+      set({ loading: false, error: extractError(err) });
+    }
+  },
+
+  loadOlder: async () => {
+    const { channelId, nextCursor, hasMore, loadingOlder } = get();
+    if (!channelId || !nextCursor || !hasMore || loadingOlder) return;
+    set({ loadingOlder: true, error: null });
+    try {
+      const res = await http.get<ApiEnvelope<CursorPageResponse>>(
+        `/channels/${channelId}/messages?beforeId=${encodeURIComponent(nextCursor)}`,
+      );
+      const page = res.data.data;
+      set((state) => {
+        const existingIds = new Set(state.messages.map((m) => m.id));
+        const older = page.messages.filter((m) => !existingIds.has(m.id));
+        return {
+          messages: [...older, ...state.messages],
+          nextCursor: page.nextCursor,
+          hasMore: page.hasMore,
+          loadingOlder: false,
+        };
+      });
+    } catch (err) {
+      set({ loadingOlder: false, error: extractError(err) });
+    }
+  },
+
+  sendMessage: async (channelId, content) => {
+    set({ sending: true, error: null, systemNotice: null });
+    try {
+      const res = await http.post<ApiEnvelope<SendMessageResponse>>(`/channels/${channelId}/messages`, {
+        content,
+      });
+      const data = res.data.data;
+      if (data.isCommand) {
+        set({ sending: false, systemNotice: data.commandNotice });
+        return;
+      }
+      if (data.message) {
+        const created = data.message;
+        set((state) => {
+          if (state.messages.some((m) => m.id === created.id)) {
+            return { sending: false };
+          }
+          return { messages: [...state.messages, created], sending: false };
+        });
+      } else {
+        set({ sending: false });
+      }
+    } catch (err) {
+      set({ sending: false, error: extractError(err) });
+      throw err;
+    }
+  },
+
+  editMessage: async (channelId, messageId, content) => {
+    set({ error: null });
+    try {
+      const res = await http.patch<ApiEnvelope<ChatMessageDto>>(
+        `/channels/${channelId}/messages/${messageId}`,
+        { content },
+      );
+      const updated = res.data.data;
+      set((state) => ({
+        messages: state.messages.map((m) => (m.id === updated.id ? updated : m)),
+      }));
+    } catch (err) {
+      set({ error: extractError(err) });
+    }
+  },
+
+  deleteMessage: async (channelId, messageId) => {
+    set({ error: null });
+    try {
+      await http.delete(`/channels/${channelId}/messages/${messageId}`);
+      set((state) => ({
+        messages: state.messages.filter((m) => m.id !== messageId),
+      }));
+    } catch (err) {
+      set({ error: extractError(err) });
+    }
+  },
+
+  toggleReaction: async (channelId, messageId, emoji) => {
+    set({ error: null });
+    try {
+      const res = await http.post<ApiEnvelope<ReactionDto[]>>(
+        `/channels/${channelId}/messages/${messageId}/reactions`,
+        { emoji },
+      );
+      const reactions = res.data.data;
+      set((state) => ({
+        messages: state.messages.map((m) => (m.id === messageId ? { ...m, reactions } : m)),
+      }));
+    } catch (err) {
+      set({ error: extractError(err) });
+    }
+  },
+
+  applyRealtimePacket: (packet) => {
+    const payload = packet.payload;
+    switch (packet.eventType) {
+      case "MESSAGE_CREATED": {
+        const incoming = payload as unknown as ChatMessageDto;
+        set((state) => {
+          if (state.messages.some((m) => m.id === incoming.id)) return state;
+          return { messages: [...state.messages, incoming] };
+        });
+        break;
+      }
+      case "MESSAGE_UPDATED": {
+        const incoming = payload as unknown as ChatMessageDto;
+        set((state) => ({
+          messages: state.messages.map((m) => (m.id === incoming.id ? incoming : m)),
+        }));
+        break;
+      }
+      case "MESSAGE_DELETED": {
+        const deletedId = String(payload.messageId ?? "");
+        set((state) => ({
+          messages: state.messages.filter((m) => m.id !== deletedId),
+        }));
+        break;
+      }
+      case "REACTION_UPDATED": {
+        const msgId = String(payload.messageId ?? "");
+        const reactions = (payload.reactions as ReactionDto[] | undefined) ?? [];
+        set((state) => ({
+          messages: state.messages.map((m) => (m.id === msgId ? { ...m, reactions } : m)),
+        }));
+        break;
+      }
+      case "CHANNEL_CLEARED": {
+        const chId = get().channelId;
+        if (chId) {
+          void get().loadHistory(chId);
+        }
+        break;
+      }
+      case "SYSTEM_COMMAND_EXECUTED": {
+        const notice = String(payload.notice ?? "");
+        if (notice) {
+          set({ systemNotice: notice });
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  },
+
+  clearNotices: () => set({ error: null, systemNotice: null }),
+}));

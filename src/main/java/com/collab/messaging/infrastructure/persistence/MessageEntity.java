@@ -6,8 +6,7 @@ import lombok.*;
 import java.time.Instant;
 
 /**
- * [MEMBER 2 - DATABASE EXAMPLE]
- * Notice `catalog = "messaging_core"` -> maps directly to MySQL database `messaging_core`.
+ * Maps to MySQL database `messaging_core`, table `messages`.
  * Primary key uses 64-bit Snowflake ID for fast Cursor-based Pagination (no OFFSET).
  */
 @Entity
@@ -22,7 +21,7 @@ import java.time.Instant;
 public class MessageEntity {
 
     @Id
-    private Long id; // Generated via SnowflakeIdGenerator
+    private Long id;
 
     @Column(nullable = false)
     private Long channelId;
@@ -38,4 +37,7 @@ public class MessageEntity {
 
     @Column(nullable = false)
     private Instant createdAt;
+
+    @Column(nullable = false)
+    private Instant updatedAt;
 }
