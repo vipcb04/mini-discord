@@ -41,7 +41,7 @@ services:
 
   # ==========================================================
   # 3. RabbitMQ (Event-Driven Async Notifications & DLQ)
-  #    Management UI: http://localhost:15672 (guest / guest)
+  #    Management UI: http://localhost:18672 (guest / guest)
   # ==========================================================
   rabbitmq:
     image: rabbitmq:3-management-alpine
@@ -49,7 +49,7 @@ services:
     restart: unless-stopped
     ports:
       - "5672:5672"
-      - "15672:15672"
+      - "${RABBITMQ_UI_PORT:-18672}:15672"
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
