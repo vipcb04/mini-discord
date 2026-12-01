@@ -57,6 +57,16 @@ curl http://localhost:8080/api/health
 mvn test
 ```
 
+### Member 3: Presence, Search, Attachments & Webhooks
+
+- Presence heartbeat: `POST /api/engagement/presence/heartbeat` every 20 seconds. The Redis TTL defaults to 35 seconds.
+- Search messages in the active channel: `GET /api/engagement/search/messages?channelId={id}&q={term}&senderId={id}&hasAttachments=true`.
+- Upload an image: `POST /api/engagement/attachments` as multipart form fields `channelId` and `file`; the returned URL can be rendered in chat. The active storage adapter is selected with `STORAGE_PROVIDER=local` or `cloud-mock`.
+- Configure `ENGAGEMENT_WEBHOOK_TOKEN` and `ENGAGEMENT_WEBHOOK_CHANNEL_ID` before using `POST /api/webhooks/{token}`. Send a GitHub Push payload with `X-GitHub-Event: push` or a System Alert JSON body.
+- Local webhook example: `curl -X POST http://localhost:8080/api/webhooks/$ENGAGEMENT_WEBHOOK_TOKEN -H "Content-Type: application/json" -H "X-GitHub-Event: push" --data-binary @push.json`.
+- Validate 40 STOMP sessions and failover using [member-3-multi-node.js](./docs/testing/member-3-multi-node.js): `k6 run -e TOKEN=<accessToken> -e CHANNEL_ID=<channelId> docs/testing/member-3-multi-node.js`. Stop `collab-app-1` while the test runs to demonstrate the Nginx/backend failover path.
+- The decision record is [ADR-003](./docs/adr/003-redis-presence-and-rabbit-notifications.md).
+
 ## 5. Workspace demo (Bước 2)
 
 Chạy các dịch vụ cần thiết, sau đó khởi động một app local với cả hai profile `local` và `demo`:

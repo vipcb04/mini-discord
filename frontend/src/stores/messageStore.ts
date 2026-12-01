@@ -20,14 +20,17 @@ interface MessageState {
   sending: boolean;
   error: string | null;
   systemNotice: string | null;
+  unreadMentions: Record<string, number>;
   loadHistory: (channelId: string) => Promise<void>;
   loadOlder: () => Promise<void>;
-  sendMessage: (channelId: string, content: string) => Promise<void>;
+  sendMessage: (channelId: string, content: string) => Promise<string | null>;
   editMessage: (channelId: string, messageId: string, content: string) => Promise<void>;
   deleteMessage: (channelId: string, messageId: string) => Promise<void>;
   toggleReaction: (channelId: string, messageId: string, emoji: string) => Promise<void>;
   applyRealtimePacket: (packet: RealtimePacket) => void;
   clearNotices: () => void;
+  addUnreadMention: (channelId: string) => void;
+  clearUnreadMentions: (channelId: string) => void;
 }
 
 const extractError = (err: unknown): string => {
@@ -48,6 +51,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
   sending: false,
   error: null,
   systemNotice: null,
+  unreadMentions: {},
 
   loadHistory: async (channelId) => {
     set({
@@ -106,7 +110,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
       const data = res.data.data;
       if (data.isCommand) {
         set({ sending: false, systemNotice: data.commandNotice });
-        return;
+        return null;
       }
       if (data.message) {
         const created = data.message;
@@ -116,8 +120,10 @@ export const useMessageStore = create<MessageState>((set, get) => ({
           }
           return { messages: [...state.messages, created], sending: false };
         });
+        return created.id;
       } else {
         set({ sending: false });
+        return null;
       }
     } catch (err) {
       set({ sending: false, error: extractError(err) });
@@ -216,10 +222,27 @@ export const useMessageStore = create<MessageState>((set, get) => ({
         }
         break;
       }
+      case "WEBHOOK_CARD": {
+        const title = String(payload.title ?? "Webhook");
+        const description = String(payload.description ?? "");
+        set({ systemNotice: `${title}${description ? ` — ${description}` : ""}` });
+        break;
+      }
       default:
         break;
     }
   },
 
   clearNotices: () => set({ error: null, systemNotice: null }),
+  addUnreadMention: (channelId) => set((state) => ({
+    unreadMentions: {
+      ...state.unreadMentions,
+      [channelId]: (state.unreadMentions[channelId] ?? 0) + 1,
+    },
+  })),
+  clearUnreadMentions: (channelId) => set((state) => {
+    const unreadMentions = { ...state.unreadMentions };
+    delete unreadMentions[channelId];
+    return { unreadMentions };
+  }),
 }));

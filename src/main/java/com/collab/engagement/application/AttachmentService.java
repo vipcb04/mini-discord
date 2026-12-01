@@ -1,0 +1,136 @@
+package com.collab.engagement.application;
+
+import com.collab.engagement.application.port.FileAttachmentPort;
+import com.collab.engagement.domain.FileStoragePort;
+import com.collab.engagement.infrastructure.persistence.AttachmentEntity;
+import com.collab.engagement.infrastructure.persistence.AttachmentJpaRepository;
+import com.collab.shared.kernel.SnowflakeIdGenerator;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+
+@Service
+public class AttachmentService implements FileAttachmentPort {
+    private static final long MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024;
+    private static final Map<String, String> IMAGE_EXTENSIONS = Map.of(
+            "image/jpeg", ".jpg",
+            "image/png", ".png",
+            "image/gif", ".gif",
+            "image/webp", ".webp"
+    );
+
+    private final AttachmentJpaRepository attachments;
+    private final FileStoragePort storage;
+    private final SnowflakeIdGenerator ids;
+    private final JdbcTemplate jdbcTemplate;
+
+    public AttachmentService(
+            AttachmentJpaRepository attachments,
+            FileStoragePort storage,
+            SnowflakeIdGenerator ids,
+            JdbcTemplate jdbcTemplate
+    ) {
+        this.attachments = attachments;
+        this.storage = storage;
+        this.ids = ids;
+        this.jdbcTemplate = jdbcTemplate;
+    }
+
+    public UploadedAttachment upload(Long uploaderId, Long channelId, MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Chưa chọn tệp ảnh.");
+        }
+        if (file.getSize() > MAX_IMAGE_SIZE_BYTES) {
+            throw new IllegalArgumentException("Ảnh không được vượt quá 10 MB.");
+        }
+        String contentType = file.getContentType();
+        String extension = IMAGE_EXTENSIONS.get(contentType == null ? "" : contentType.toLowerCase(Locale.ROOT));
+        if (extension == null) {
+            throw new IllegalArgumentException("Chỉ chấp nhận ảnh JPEG, PNG, GIF hoặc WebP.");
+        }
+
+        String key = UUID.randomUUID() + extension;
+        String publicUrl;
+        try {
+            publicUrl = storage.store(key, file.getInputStream(), contentType);
+        } catch (IOException e) {
+            throw new IllegalStateException("Không thể đọc nội dung ảnh đã tải lên.", e);
+        }
+
+        long id = ids.nextId();
+        AttachmentEntity attachment = AttachmentEntity.builder()
+                .id(id)
+                .uploaderId(uploaderId)
+                .channelId(channelId)
+                .fileName(safeFileName(file.getOriginalFilename()))
+                .contentType(contentType)
+                .storageKey(key)
+                .createdAt(java.time.Instant.now())
+                .build();
+        attachments.save(attachment);
+        return new UploadedAttachment(id, attachment.getFileName(), contentType, publicUrl);
+    }
+
+    public void linkToMessage(Long attachmentId, Long messageId, Long userId) {
+        AttachmentEntity attachment = attachments.findById(attachmentId)
+                .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy tệp đính kèm."));
+        if (!attachment.getUploaderId().equals(userId)) {
+            throw new IllegalArgumentException("Bạn không sở hữu tệp đính kèm này.");
+        }
+        Long messageSender = jdbcTemplate.query(
+                "SELECT sender_id FROM messaging_core.messages WHERE id = ? AND channel_id = ?",
+                result -> result.next() ? result.getLong(1) : null,
+                messageId,
+                attachment.getChannelId()
+        );
+        if (!userId.equals(messageSender)) {
+            throw new IllegalArgumentException("Chỉ có thể đính kèm ảnh vào tin nhắn của bạn trong cùng kênh.");
+        }
+        attachment.setMessageId(messageId);
+        attachments.save(attachment);
+    }
+
+    @Override
+    public List<AttachmentMeta> validateAttachments(List<Long> fileIds) {
+        if (fileIds == null || fileIds.isEmpty()) {
+            return List.of();
+        }
+        List<Long> distinctIds = fileIds.stream().distinct().toList();
+        List<AttachmentEntity> found = attachments.findAllById(distinctIds);
+        if (found.size() != distinctIds.size()) {
+            throw new IllegalArgumentException("Một hoặc nhiều tệp đính kèm không tồn tại.");
+        }
+        Map<Long, AttachmentEntity> byId = new HashMap<>();
+        found.forEach(attachment -> byId.put(attachment.getId(), attachment));
+        List<AttachmentMeta> result = new ArrayList<>();
+        for (Long fileId : fileIds) {
+            AttachmentEntity attachment = byId.get(fileId);
+            result.add(new AttachmentMeta(
+                    attachment.getId(),
+                    attachment.getFileName(),
+                    attachment.getContentType(),
+                    storage.resolvePublicUrl(attachment.getStorageKey())
+            ));
+        }
+        return List.copyOf(result);
+    }
+
+    private String safeFileName(String originalName) {
+        if (originalName == null || originalName.isBlank()) {
+            return "image";
+        }
+        String name = originalName.replace('\\', '/');
+        name = name.substring(name.lastIndexOf('/') + 1).replaceAll("[\\p{Cntrl}]", "").trim();
+        return name.isBlank() ? "image" : name.substring(0, Math.min(name.length(), 255));
+    }
+
+    public record UploadedAttachment(Long id, String fileName, String contentType, String publicUrl) {}
+}

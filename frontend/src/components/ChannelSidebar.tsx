@@ -7,6 +7,7 @@ interface ChannelSidebarProps {
   loading: boolean;
   error: string | null;
   selectedChannelId: string | null;
+  unreadMentions: Record<string, number>;
   onSelectChannel: (channel: ChannelNodeDto) => void;
   onCreateContent: () => void;
   onCreateInvite: () => void;
@@ -22,10 +23,12 @@ const channelIcon = (type: ChannelNodeDto["type"]): string => {
 function ChannelRow({
   channel,
   selectedChannelId,
+  unreadCount,
   onSelectChannel,
 }: {
   channel: ChannelNodeDto;
   selectedChannelId: string | null;
+  unreadCount: number;
   onSelectChannel: (channel: ChannelNodeDto) => void;
 }) {
   return (
@@ -37,7 +40,8 @@ function ChannelRow({
       onClick={() => onSelectChannel(channel)}
     >
       <span className="w-4 text-center text-base">{channelIcon(channel.type)}</span>
-      <span className="min-w-0 flex-1 truncate">{channel.name}</span>
+      <span className={`min-w-0 flex-1 truncate ${unreadCount > 0 ? "font-bold text-white" : ""}`}>{channel.name}</span>
+      {unreadCount > 0 && <span className="rounded-full bg-indigo-500 px-1.5 py-0.5 text-[10px] text-white">{unreadCount}</span>}
       {channel.locked && <span aria-label="Kênh bị khóa" className="text-xs text-amber-300">▣</span>}
     </button>
   );
@@ -49,6 +53,7 @@ export function ChannelSidebar({
   loading,
   error,
   selectedChannelId,
+  unreadMentions,
   onSelectChannel,
   onCreateContent,
   onCreateInvite,
@@ -112,6 +117,7 @@ export function ChannelSidebar({
                       key={channel.id}
                       onSelectChannel={onSelectChannel}
                       selectedChannelId={selectedChannelId}
+                      unreadCount={unreadMentions[channel.id] ?? 0}
                     />
                   ))}
                 </div>
@@ -123,6 +129,7 @@ export function ChannelSidebar({
               key={node.id}
               onSelectChannel={onSelectChannel}
               selectedChannelId={selectedChannelId}
+              unreadCount={unreadMentions[node.id] ?? 0}
             />
           ),
         )}

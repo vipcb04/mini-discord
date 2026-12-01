@@ -9,4 +9,8 @@ public interface UserPresenceState {
     String statusName();
     boolean allowsRealtimeToast();
     boolean requiresEmailFallback();
+
+    static UserPresenceState from(String status) {
+        return PresenceStatus.valueOf(status);
+    }
 }

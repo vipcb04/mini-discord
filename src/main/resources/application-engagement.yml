@@ -11,3 +11,12 @@ engagement:
     local-dir: ./uploads
   mail:
     from: noreply@minidiscord.local
+  webhook:
+    token: ${ENGAGEMENT_WEBHOOK_TOKEN:}
+    channel-id: ${ENGAGEMENT_WEBHOOK_CHANNEL_ID:}
+
+spring:
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 12MB
