@@ -11,4 +11,8 @@ public interface ChannelRepositoryPort {
     Optional<ChannelData> findById(Long channelId);
 
     List<ChannelData> findByServerId(Long serverId);
+
+    default void deleteById(Long channelId) {
+        throw new UnsupportedOperationException("deleteById not implemented");
+    }
 }

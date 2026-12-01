@@ -34,6 +34,11 @@ public class CategoryRepositoryAdapter implements CategoryRepositoryPort {
                 .toList();
     }
 
+    @Override
+    public void deleteById(Long categoryId) {
+        repository.deleteById(categoryId);
+    }
+
     private static WorkspaceCategoryEntity toEntity(CategoryData category) {
         return new WorkspaceCategoryEntity(
                 category.id(),

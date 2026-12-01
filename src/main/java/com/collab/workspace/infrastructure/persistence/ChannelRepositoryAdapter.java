@@ -35,6 +35,11 @@ public class ChannelRepositoryAdapter implements ChannelRepositoryPort {
                 .toList();
     }
 
+    @Override
+    public void deleteById(Long channelId) {
+        repository.deleteById(channelId);
+    }
+
     private static WorkspaceChannelEntity toEntity(ChannelData channel) {
         return new WorkspaceChannelEntity(
                 channel.id(),

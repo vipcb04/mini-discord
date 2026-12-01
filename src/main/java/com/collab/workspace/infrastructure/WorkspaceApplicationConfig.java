@@ -16,6 +16,8 @@ import com.collab.workspace.application.GetServerAuditLogUseCase;
 import com.collab.workspace.application.GetProfileUseCase;
 import com.collab.workspace.application.JoinServerByInviteUseCase;
 import com.collab.workspace.application.LoginUseCase;
+import com.collab.workspace.application.ManageCategoryUseCase;
+import com.collab.workspace.application.ManageChannelUseCase;
 import com.collab.workspace.application.RegisterUseCase;
 import com.collab.workspace.application.RevokeRoleUseCase;
 import com.collab.workspace.application.ServerPermissionChecker;
@@ -82,6 +84,26 @@ public class WorkspaceApplicationConfig {
             SnowflakeIdGenerator ids
     ) {
         return new CreateCategoryUseCase(servers, categories, permissions, transactions, ids);
+    }
+
+    @Bean
+    public ManageCategoryUseCase manageCategoryUseCase(
+            CategoryRepositoryPort categories,
+            ChannelRepositoryPort channels,
+            ServerPermissionChecker permissions,
+            WorkspaceTransactionPort transactions
+    ) {
+        return new ManageCategoryUseCase(categories, channels, permissions, transactions);
+    }
+
+    @Bean
+    public ManageChannelUseCase manageChannelUseCase(
+            ChannelRepositoryPort channels,
+            CategoryRepositoryPort categories,
+            ServerPermissionChecker permissions,
+            WorkspaceTransactionPort transactions
+    ) {
+        return new ManageChannelUseCase(channels, categories, permissions, transactions);
     }
 
     @Bean

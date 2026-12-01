@@ -2,6 +2,7 @@ package com.collab.workspace.api;
 
 import com.collab.workspace.application.CreateChannelUseCase;
 import com.collab.workspace.application.CurrentUser;
+import com.collab.workspace.application.ManageChannelUseCase;
 import com.collab.workspace.application.UpdateChannelPermissionUseCase;
 import com.collab.workspace.domain.channel.ChannelData;
 import com.collab.workspace.domain.channel.ChannelType;
@@ -13,11 +14,12 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -29,13 +31,16 @@ import java.util.Map;
 public class ChannelController {
     private final CreateChannelUseCase createChannel;
     private final UpdateChannelPermissionUseCase updatePermissions;
+    private final ManageChannelUseCase manageChannel;
 
     public ChannelController(
             CreateChannelUseCase createChannel,
-            UpdateChannelPermissionUseCase updatePermissions
+            UpdateChannelPermissionUseCase updatePermissions,
+            ManageChannelUseCase manageChannel
     ) {
         this.createChannel = createChannel;
         this.updatePermissions = updatePermissions;
+        this.manageChannel = manageChannel;
     }
 
     @PostMapping("/api/servers/{serverId}/channels")
@@ -54,6 +59,31 @@ public class ChannelController {
                 request.slowmodeSeconds()
         );
         return ChannelResponse.from(channel);
+    }
+
+    @PutMapping("/api/channels/{channelId}")
+    public ChannelResponse update(
+            @AuthenticationPrincipal CurrentUser currentUser,
+            @PathVariable Long channelId,
+            @Valid @RequestBody UpdateChannelRequest request
+    ) {
+        ChannelData updated = manageChannel.update(
+                currentUser.userId(),
+                channelId,
+                request.name(),
+                request.categoryId(),
+                request.type()
+        );
+        return ChannelResponse.from(updated);
+    }
+
+    @DeleteMapping("/api/channels/{channelId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(
+            @AuthenticationPrincipal CurrentUser currentUser,
+            @PathVariable Long channelId
+    ) {
+        manageChannel.delete(currentUser.userId(), channelId);
     }
 
     @PutMapping("/api/channels/{channelId}/permissions")
@@ -94,6 +124,13 @@ public class ChannelController {
             @NotNull ChannelType type,
             @Min(0) int position,
             @Min(0) int slowmodeSeconds
+    ) {
+    }
+
+    public record UpdateChannelRequest(
+            Long categoryId,
+            @NotBlank @Size(max = 100) String name,
+            ChannelType type
     ) {
     }
 

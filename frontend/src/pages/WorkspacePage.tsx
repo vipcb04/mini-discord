@@ -224,6 +224,242 @@ function CreateContentDialog({
   );
 }
 
+function EditCategoryDialog({
+  category,
+  onClose,
+  onSaved,
+}: {
+  category: ChannelNodeDto;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+}) {
+  const [name, setName] = useState(category.name);
+  const [loading, setLoading] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      await http.put(`/categories/${category.id}`, { name: name.trim() });
+      await onSaved();
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const remove = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      await http.delete(`/categories/${category.id}`);
+      await onSaved();
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog onClose={onClose} title={`Chỉnh sửa Category: ${category.name}`}>
+      <form className="space-y-4" onSubmit={(e) => void save(e)}>
+        <label className="block text-sm text-slate-200">
+          Tên Category
+          <input
+            autoFocus
+            className="field mt-2"
+            maxLength={100}
+            onChange={(e) => setName(e.target.value)}
+            required
+            value={name}
+          />
+        </label>
+        {error && <p className="text-sm text-red-300">{error}</p>}
+        <div className="flex items-center justify-between border-t border-white/10 pt-4">
+          {confirmDelete ? (
+            <div className="flex items-center gap-2">
+              <button
+                className="rounded-lg bg-[#f23f43] px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-600 disabled:opacity-50"
+                disabled={loading}
+                onClick={() => void remove()}
+                type="button"
+              >
+                Xác nhận xóa
+              </button>
+              <button
+                className="text-xs text-[#949ba4] hover:text-white"
+                onClick={() => setConfirmDelete(false)}
+                type="button"
+              >
+                Thôi
+              </button>
+            </div>
+          ) : (
+            <button
+              className="rounded-lg border border-[#f23f43]/40 px-3 py-1.5 text-xs font-semibold text-[#f23f43] hover:bg-[#f23f43]/15"
+              disabled={loading}
+              onClick={() => setConfirmDelete(true)}
+              type="button"
+            >
+              🗑 Xóa Category
+            </button>
+          )}
+          <div className="flex gap-2">
+            <button className="secondary-button" onClick={onClose} type="button">
+              Hủy
+            </button>
+            <button className="primary-button" disabled={loading || !name.trim()} type="submit">
+              {loading ? "Đang lưu..." : "Lưu"}
+            </button>
+          </div>
+        </div>
+        {confirmDelete && (
+          <p className="text-xs text-amber-300/90">
+            Các kênh bên trong Category này sẽ không bị mất mà được chuyển ra ngoài danh sách chính.
+          </p>
+        )}
+      </form>
+    </Dialog>
+  );
+}
+
+function EditChannelDialog({
+  channel,
+  onClose,
+  onSaved,
+  onDeleted,
+}: {
+  channel: ChannelNodeDto;
+  onClose: () => void;
+  onSaved: () => Promise<void>;
+  onDeleted: () => Promise<void>;
+}) {
+  const [name, setName] = useState(channel.name);
+  const [categoryId, setCategoryId] = useState(channel.categoryId ?? "");
+  const [type, setType] = useState<ChannelType>(channel.type === "CATEGORY" ? "TEXT" : channel.type);
+  const [loading, setLoading] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const nodes = useChannelTreeStore((state) => state.tree?.nodes ?? []);
+  const categories = nodes.filter((node) => node.type === "CATEGORY");
+
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      await http.put(`/channels/${channel.id}`, {
+        name: name.trim(),
+        categoryId: categoryId || null,
+        type,
+      });
+      await onSaved();
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const remove = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      await http.delete(`/channels/${channel.id}`);
+      await onDeleted();
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Dialog onClose={onClose} title={`Chỉnh sửa kênh #${channel.name}`}>
+      <form className="space-y-4" onSubmit={(e) => void save(e)}>
+        <label className="block text-sm text-slate-200">
+          Tên kênh
+          <input
+            autoFocus
+            className="field mt-2"
+            maxLength={100}
+            onChange={(e) => setName(e.target.value)}
+            required
+            value={name}
+          />
+        </label>
+        <label className="block text-sm text-slate-200">
+          Category
+          <select className="field mt-2" onChange={(e) => setCategoryId(e.target.value)} value={categoryId}>
+            <option value="">Không thuộc category</option>
+            {categories.map((cat) => (
+              <option key={cat.id} value={cat.id}>
+                {cat.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-sm text-slate-200">
+          Loại kênh
+          <select className="field mt-2" onChange={(e) => setType(e.target.value as ChannelType)} value={type}>
+            <option value="TEXT">Text</option>
+            <option value="ANNOUNCEMENT">Announcement</option>
+            <option value="READ_ONLY">Read-only</option>
+          </select>
+        </label>
+        {error && <p className="text-sm text-red-300">{error}</p>}
+        <div className="flex items-center justify-between border-t border-white/10 pt-4">
+          {confirmDelete ? (
+            <div className="flex items-center gap-2">
+              <button
+                className="rounded-lg bg-[#f23f43] px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-600 disabled:opacity-50"
+                disabled={loading}
+                onClick={() => void remove()}
+                type="button"
+              >
+                Xác nhận xóa
+              </button>
+              <button
+                className="text-xs text-[#949ba4] hover:text-white"
+                onClick={() => setConfirmDelete(false)}
+                type="button"
+              >
+                Thôi
+              </button>
+            </div>
+          ) : (
+            <button
+              className="rounded-lg border border-[#f23f43]/40 px-3 py-1.5 text-xs font-semibold text-[#f23f43] hover:bg-[#f23f43]/15"
+              disabled={loading}
+              onClick={() => setConfirmDelete(true)}
+              type="button"
+            >
+              🗑 Xóa kênh
+            </button>
+          )}
+          <div className="flex gap-2">
+            <button className="secondary-button" onClick={onClose} type="button">
+              Hủy
+            </button>
+            <button className="primary-button" disabled={loading || !name.trim()} type="submit">
+              {loading ? "Đang lưu..." : "Lưu"}
+            </button>
+          </div>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 function InviteDialog({ serverId, onClose }: { serverId: string; onClose: () => void }) {
   const [expirationHours, setExpirationHours] = useState<number | null>(24);
   const [maxUses, setMaxUses] = useState("10");
@@ -350,6 +586,8 @@ export function WorkspacePage() {
   const [dialog, setDialog] = useState<DialogMode>(null);
   const [createTargetCategoryId, setCreateTargetCategoryId] = useState<string | null>(null);
   const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
+  const [editingCategory, setEditingCategory] = useState<ChannelNodeDto | null>(null);
+  const [editingChannel, setEditingChannel] = useState<ChannelNodeDto | null>(null);
   const [permissionChannel, setPermissionChannel] = useState<ChannelNodeDto | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [rightPanel, setRightPanel] = useState<RightPanelMode>("members");
@@ -542,6 +780,8 @@ export function WorkspacePage() {
               setDialog("create-content");
             }}
             onCreateInvite={() => setDialog("invite")}
+            onEditCategory={(cat) => setEditingCategory(cat)}
+            onEditChannel={(ch) => setEditingChannel(ch)}
             onReload={() => void refreshTree().catch(() => undefined)}
             onSelectChannel={(channel) => setSelectedChannelId(channel.id)}
             selectedChannelId={selectedChannelId}
@@ -751,6 +991,26 @@ export function WorkspacePage() {
       )}
       {dialog === "invite" && selectedServerId && (
         <InviteDialog onClose={() => setDialog(null)} serverId={selectedServerId} />
+      )}
+      {editingCategory && (
+        <EditCategoryDialog
+          category={editingCategory}
+          onClose={() => setEditingCategory(null)}
+          onSaved={refreshTree}
+        />
+      )}
+      {editingChannel && (
+        <EditChannelDialog
+          channel={editingChannel}
+          onClose={() => setEditingChannel(null)}
+          onDeleted={async () => {
+            if (selectedChannelId === editingChannel.id) {
+              setSelectedChannelId(null);
+            }
+            await refreshTree();
+          }}
+          onSaved={refreshTree}
+        />
       )}
       {permissionChannel && (
         <PermissionDialog

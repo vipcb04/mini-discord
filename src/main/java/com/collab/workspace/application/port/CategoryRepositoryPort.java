@@ -11,4 +11,8 @@ public interface CategoryRepositoryPort {
     Optional<CategoryData> findById(Long categoryId);
 
     List<CategoryData> findByServerId(Long serverId);
+
+    default void deleteById(Long categoryId) {
+        throw new UnsupportedOperationException("deleteById not implemented");
+    }
 }
