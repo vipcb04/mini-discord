@@ -6,14 +6,25 @@ import { ChatPanel } from "../components/ChatPanel";
 import { Dialog } from "../components/Dialog";
 import { DmSidebar } from "../components/DmSidebar";
 import { EngagementPanel, type RightPanelMode } from "../components/EngagementPanel";
+import {
+  BellIcon,
+  HashIcon,
+  LockIcon,
+  MegaphoneIcon,
+  PinIcon,
+  SearchIcon,
+  UsersIcon,
+} from "../components/Icons";
 import { PermissionDialog } from "../components/PermissionDialog";
 import { ProfileDialog } from "../components/ProfileDialog";
+import { QuickSwitcher } from "../components/QuickSwitcher";
 import { ServerRail } from "../components/ServerRail";
 import { UserPanel } from "../components/UserPanel";
 import { errorMessage, http } from "../lib/api/http";
 import { connectAclUpdates } from "../lib/ws/aclClient";
 import { useAuthStore } from "../stores/authStore";
 import { useChannelTreeStore } from "../stores/channelTreeStore";
+import { useThemeStore } from "../stores/themeStore";
 import {
   avatarBgColor,
   STATUS_META,
@@ -708,7 +719,20 @@ export function WorkspacePage() {
   const [editingChannel, setEditingChannel] = useState<ChannelNodeDto | null>(null);
   const [permissionChannel, setPermissionChannel] = useState<ChannelNodeDto | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [rightPanel, setRightPanel] = useState<RightPanelMode>("members");
+  useThemeStore((s) => s.theme);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setQuickSwitcherOpen((open) => !open);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const [headerSearchInput, setHeaderSearchInput] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
 
@@ -833,14 +857,25 @@ export function WorkspacePage() {
   );
 
   return (
-    <div className="flex h-screen min-h-[480px] flex-col overflow-hidden bg-[#121214] text-[#dbdee1]">
-      {/* Top Discord 2025/2026 Window Title Bar */}
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/[0.04] bg-[#121214] px-3 text-xs text-[#949ba4]">
-        <div className="w-24" />
-        <div className="flex items-center gap-1.5 font-semibold text-[#dbdee1]">
-          <span>{dmMode ? "💬 Tin nhắn trực tiếp" : currentServer?.name ?? "Mini Discord"}</span>
+    <div className="flex h-screen min-h-[480px] flex-col overflow-hidden bg-[var(--bg-rail)] text-[#dbdee1]">
+      {/* Top Discord / RustCord Window Title Bar */}
+      <div className="flex h-8 shrink-0 items-center justify-between border-b border-white/[0.04] bg-[var(--bg-rail)] px-3 text-xs text-[#949ba4]">
+        <div className="flex w-36 items-center gap-1.5">
+          <button
+            className="inline-flex items-center gap-1.5 rounded-md border border-white/[0.07] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#949ba4] transition hover:bg-white/[0.09] hover:text-white"
+            onClick={() => setQuickSwitcherOpen(true)}
+            title="Chuyển nhanh kênh / server / DM (Ctrl + K)"
+            type="button"
+          >
+            <SearchIcon size={11} />
+            <span>Nhảy nhanh</span>
+            <kbd className="font-mono text-[9px] text-[#72767d]">Ctrl K</kbd>
+          </button>
         </div>
-        <div className="flex w-24 items-center justify-end gap-2">
+        <div className="flex items-center gap-1.5 font-semibold text-[#dbdee1]">
+          <span>{dmMode ? "Tin nhắn trực tiếp" : currentServer?.name ?? "Mini Discord"}</span>
+        </div>
+        <div className="flex w-36 items-center justify-end gap-2">
           {nodeInstanceId && (
             <span
               className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300"
@@ -901,6 +936,7 @@ export function WorkspacePage() {
             onOpenAuditLog={() => setDialog("audit-log")}
             onEditCategory={(cat) => setEditingCategory(cat)}
             onEditChannel={(ch) => setEditingChannel(ch)}
+            onOpenChannelPermissions={(ch) => setPermissionChannel(ch)}
             onReload={() => void refreshTree().catch(() => undefined)}
             onSelectChannel={(channel) => setSelectedChannelId(channel.id)}
             selectedChannelId={selectedChannelId}
@@ -909,9 +945,9 @@ export function WorkspacePage() {
           />
         )}
 
-        <section className="flex min-w-0 flex-1 flex-col bg-[#1a1a1e]">
+        <section className="flex min-w-0 flex-1 flex-col bg-[var(--bg-canvas)]">
           {/* Channel / DM Top Toolbar */}
-          <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-white/[0.06] bg-[#1a1a1e] px-4">
+          <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-white/[0.06] bg-[var(--bg-canvas)] px-4">
             <div className="flex min-w-0 items-center gap-2.5">
               {dmMode && activeDm ? (
                 <>
@@ -928,20 +964,20 @@ export function WorkspacePage() {
                       </span>
                     )}
                     <span
-                      className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#1a1a1e] ${STATUS_META[dmPeerStatus].dotClass}`}
+                      className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--bg-canvas)] ${STATUS_META[dmPeerStatus].dotClass}`}
                     />
                   </div>
                   <h2 className="truncate text-[15px] font-bold text-white">{dmPeerName}</h2>
                 </>
               ) : activeChannel ? (
                 <>
-                  <span className="text-xl font-semibold text-[#80848e]">
-                    {activeChannel.type === "ANNOUNCEMENT" ? "📢" : "#"}
+                  <span className="text-[#80848e]">
+                    {activeChannel.type === "ANNOUNCEMENT" ? <MegaphoneIcon size={18} /> : <HashIcon size={19} />}
                   </span>
                   <h2 className="truncate text-[15px] font-bold text-white">{activeChannel.name}</h2>
                   {activeChannel.locked && (
-                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                      Giới hạn quyền
+                    <span className="inline-flex items-center gap-1 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
+                      <LockIcon size={11} /> Giới hạn quyền
                     </span>
                   )}
                 </>
@@ -955,12 +991,13 @@ export function WorkspacePage() {
             <div className="flex items-center gap-1.5">
               {!dmMode && currentServer?.admin && activeChannel && (
                 <button
-                  className="rounded px-2 py-1 text-xs font-medium text-[#b5bac1] hover:bg-white/10 hover:text-white"
+                  className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#b5bac1] transition hover:bg-white/10 hover:text-white"
                   onClick={() => setPermissionChannel(activeChannel)}
                   title="Cấu hình quyền kênh"
                   type="button"
                 >
-                  🔒 Quyền
+                  <LockIcon size={13} />
+                  <span>Quyền</span>
                 </button>
               )}
 
@@ -968,23 +1005,23 @@ export function WorkspacePage() {
                 <>
                   {/* Pinned Messages Button */}
                   <button
-                    className={`grid h-8 w-8 place-items-center rounded text-base transition ${
+                    className={`grid h-8 w-8 place-items-center rounded-md transition ${
                       rightPanel === "pinned"
-                        ? "bg-[#26262a] text-white"
+                        ? "bg-[var(--bg-hover)] text-white"
                         : "text-[#b5bac1] hover:bg-white/10 hover:text-white"
                     }`}
                     onClick={() => setRightPanel((p) => (p === "pinned" ? defaultRightMode : "pinned"))}
                     title="Tin nhắn đã ghim"
                     type="button"
                   >
-                    📌
+                    <PinIcon size={17} />
                   </button>
 
                   {/* Inbox Button */}
                   <button
-                    className={`relative grid h-8 w-8 place-items-center rounded text-base transition ${
+                    className={`relative grid h-8 w-8 place-items-center rounded-md transition ${
                       rightPanel === "inbox"
-                        ? "bg-[#26262a] text-white"
+                        ? "bg-[var(--bg-hover)] text-white"
                         : "text-[#b5bac1] hover:bg-white/10 hover:text-white"
                     }`}
                     onClick={() => {
@@ -998,7 +1035,7 @@ export function WorkspacePage() {
                     title="Hộp thư @Mentions"
                     type="button"
                   >
-                    🔔
+                    <BellIcon size={17} />
                     {unreadInboxCount > 0 && (
                       <span className="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-[#f23f43] px-1 text-[10px] font-bold text-white">
                         {unreadInboxCount}
@@ -1008,21 +1045,21 @@ export function WorkspacePage() {
 
                   {/* Toggle Members / Profile Button */}
                   <button
-                    className={`grid h-8 w-8 place-items-center rounded text-base transition ${
+                    className={`grid h-8 w-8 place-items-center rounded-md transition ${
                       rightPanel === defaultRightMode
-                        ? "bg-[#26262a] text-white"
+                        ? "bg-[var(--bg-hover)] text-white"
                         : "text-[#b5bac1] hover:bg-white/10 hover:text-white"
                     }`}
                     onClick={() => setRightPanel((p) => (p === defaultRightMode ? null : defaultRightMode))}
                     title={dmMode ? "Ẩn/hiện hồ sơ người dùng" : "Ẩn/hiện danh sách thành viên"}
                     type="button"
                   >
-                    👥
+                    <UsersIcon size={17} />
                   </button>
 
-                  {/* Search Input matching Discord Screenshots 1 & 2 */}
+                  {/* Search Input matching Discord / RustCord */}
                   <form
-                    className="hidden sm:block"
+                    className="relative hidden sm:block"
                     onSubmit={(e) => {
                       e.preventDefault();
                       setSubmittedSearch(headerSearchInput);
@@ -1030,10 +1067,14 @@ export function WorkspacePage() {
                     }}
                   >
                     <input
-                      className="w-44 rounded-md border border-white/[0.08] bg-[#111114] px-2.5 py-1 text-xs text-[#f2f3f5] placeholder-[#72767d] outline-none transition focus:w-56 focus:border-[#5865f2]"
+                      className="w-44 rounded-md border border-white/[0.08] bg-[var(--bg-rail)] py-1 pl-2.5 pr-7 text-xs text-[#f2f3f5] placeholder-[#72767d] outline-none transition-all focus:w-56 focus:border-[var(--accent)]"
                       onChange={(e) => setHeaderSearchInput(e.target.value)}
                       placeholder={dmMode ? `Tìm kiếm ${dmPeerName}` : `Tìm kiếm ${currentServer?.name ?? ""}`}
                       value={headerSearchInput}
+                    />
+                    <SearchIcon
+                      className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[#72767d]"
+                      size={13}
                     />
                   </form>
                 </>
@@ -1145,6 +1186,23 @@ export function WorkspacePage() {
         />
       )}
       {profileOpen && <ProfileDialog onClose={() => setProfileOpen(false)} />}
+      {quickSwitcherOpen && (
+        <QuickSwitcher
+          channels={tree?.nodes ?? []}
+          onClose={() => setQuickSwitcherOpen(false)}
+          onSelectChannel={(chId) => {
+            setDmMode(false);
+            setSelectedChannelId(chId);
+          }}
+          onSelectServer={(srvId) => {
+            setDmMode(false);
+            setRightPanel("members");
+            selectServer(srvId);
+          }}
+          onStartDm={(uid) => void handleStartDm(uid)}
+          servers={servers}
+        />
+      )}
     </div>
   );
 }

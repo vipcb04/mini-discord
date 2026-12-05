@@ -36,7 +36,7 @@ export function DmSidebar({
   );
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col border-r border-white/[0.05] bg-[#121214]">
+    <aside className="flex w-60 shrink-0 flex-col border-r border-white/[0.05] bg-[var(--bg-sidebar)]">
       {/* Top DM Search Bar matching Discord Screenshot 1 */}
       <div className="flex h-12 shrink-0 items-center border-b border-white/[0.05] px-2.5">
         <button

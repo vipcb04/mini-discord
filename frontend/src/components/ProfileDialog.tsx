@@ -3,6 +3,7 @@ import { errorMessage, http } from "../lib/api/http";
 import { useAuthStore } from "../stores/authStore";
 import { avatarBgColor, STATUS_META, useEngagementUiStore } from "../stores/engagementUiStore";
 import { useServerStore } from "../stores/serverStore";
+import { APP_THEMES, useThemeStore } from "../stores/themeStore";
 import type { ApiEnvelope } from "../types/messaging";
 import type { AuthUser } from "../types/workspace";
 
@@ -19,11 +20,13 @@ const BANNER_SWATCHES = [
   { color: "#2b2d31", label: "Tối" },
 ];
 
-type TabMode = "profile" | "password";
+type TabMode = "profile" | "theme" | "password";
 
 export function ProfileDialog({ onClose }: ProfileDialogProps) {
   const user = useAuthStore((state) => state.user);
   const setUser = useAuthStore((state) => state.setUser);
+  const theme = useThemeStore((s) => s.theme);
+  const setTheme = useThemeStore((s) => s.setTheme);
   const myStatus = useEngagementUiStore((s) => s.myStatus);
   const fetchDirectory = useEngagementUiStore((s) => s.fetchDirectory);
   const fetchMembers = useEngagementUiStore((s) => s.fetchMembers);
@@ -246,11 +249,11 @@ export function ProfileDialog({ onClose }: ProfileDialogProps) {
             </p>
           </div>
 
-          {/* Tabs: Profile / Change Password */}
-          <div className="mt-4 grid grid-cols-2 gap-1.5 rounded-xl bg-[#121214] p-1">
+          {/* Tabs: Profile / Theme / Change Password */}
+          <div className="mt-4 grid grid-cols-3 gap-1 rounded-xl bg-[var(--bg-rail)] p-1">
             <button
               className={`rounded-lg py-1.5 text-xs font-semibold transition ${
-                tab === "profile" ? "bg-[#5865f2] text-white" : "text-[#949ba4] hover:text-white"
+                tab === "profile" ? "bg-[var(--accent)] text-white" : "text-[#949ba4] hover:text-white"
               }`}
               onClick={() => {
                 setTab("profile");
@@ -259,11 +262,24 @@ export function ProfileDialog({ onClose }: ProfileDialogProps) {
               }}
               type="button"
             >
-              👤 Chỉnh sửa hồ sơ
+              Hồ sơ
             </button>
             <button
               className={`rounded-lg py-1.5 text-xs font-semibold transition ${
-                tab === "password" ? "bg-[#5865f2] text-white" : "text-[#949ba4] hover:text-white"
+                tab === "theme" ? "bg-[var(--accent)] text-white" : "text-[#949ba4] hover:text-white"
+              }`}
+              onClick={() => {
+                setTab("theme");
+                setError(null);
+                setSuccess(null);
+              }}
+              type="button"
+            >
+              Giao diện
+            </button>
+            <button
+              className={`rounded-lg py-1.5 text-xs font-semibold transition ${
+                tab === "password" ? "bg-[var(--accent)] text-white" : "text-[#949ba4] hover:text-white"
               }`}
               onClick={() => {
                 setTab("password");
@@ -272,7 +288,7 @@ export function ProfileDialog({ onClose }: ProfileDialogProps) {
               }}
               type="button"
             >
-              🔑 Đổi mật khẩu
+              Mật khẩu
             </button>
           </div>
 
@@ -327,6 +343,47 @@ export function ProfileDialog({ onClose }: ProfileDialogProps) {
                 </button>
               </div>
             </form>
+          ) : tab === "theme" ? (
+            <div className="mt-4 space-y-2.5">
+              <p className="text-xs text-[#949ba4]">
+                Chọn bảng màu yêu thích — thay đổi áp dụng ngay lập tức theo phong cách Discord / RustCord.
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                {APP_THEMES.map((item) => {
+                  const active = theme === item.id;
+                  return (
+                    <button
+                      className={`rounded-xl border p-3 text-left transition ${
+                        active
+                          ? "border-[var(--accent)] bg-[var(--accent)]/15"
+                          : "border-white/10 bg-[var(--bg-rail)] hover:border-white/25"
+                      }`}
+                      key={item.id}
+                      onClick={() => setTheme(item.id)}
+                      type="button"
+                    >
+                      <div className="mb-2 flex items-center gap-1.5">
+                        {item.preview.map((c, idx) => (
+                          <span
+                            className="h-4 w-4 rounded-full border border-white/15"
+                            key={idx}
+                            style={{ backgroundColor: c }}
+                          />
+                        ))}
+                        {active && <span className="ml-auto text-[10px] font-bold text-[#c9cdfb]">Đang dùng</span>}
+                      </div>
+                      <p className="text-xs font-bold text-white">{item.name}</p>
+                      <p className="mt-0.5 text-[11px] text-[#949ba4]">{item.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex justify-end pt-2">
+                <button className="primary-button px-4 py-2 text-xs" onClick={onClose} type="button">
+                  Xong
+                </button>
+              </div>
+            </div>
           ) : (
             <form className="mt-4 space-y-3.5" onSubmit={(e) => void submitPassword(e)}>
               <label className="block text-xs font-bold uppercase tracking-wider text-[#b5bac1]">

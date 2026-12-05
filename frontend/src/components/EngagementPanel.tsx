@@ -13,6 +13,8 @@ import {
 import { useMessageStore } from "../stores/messageStore";
 import type { ApiEnvelope, ChatMessageDto } from "../types/messaging";
 import type { ServerRole } from "../types/workspace";
+import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
+import { ChatIcon, ShieldIcon } from "./Icons";
 
 export type RightPanelMode = "members" | "dm-profile" | "pinned" | "search" | "inbox" | null;
 
@@ -59,15 +61,34 @@ function MemberRow({
   onToggleRole: (roleId: string, currentlyHas: boolean) => void;
   onStartDm: (targetUserId: string) => void;
 }) {
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
   const meta = STATUS_META[status];
   const isOffline = status === "OFFLINE";
   const initial = member.displayName.slice(0, 1).toUpperCase();
   const assignedIds = new Set(member.roleIds ?? []);
 
+  const memberContextItems: ContextMenuItem[] = [
+    ...(!isMe ? [{ label: `Nhắn tin riêng cho ${member.displayName}`, onClick: () => onStartDm(member.userId) }] : []),
+    ...(canManageRoles && !member.owner
+      ? [{ label: "Phân quyền Role", onClick: () => onToggleRoleMenu() }]
+      : []),
+    {
+      label: "Sao chép User ID",
+      dividerBefore: !isMe || (canManageRoles && !member.owner),
+      onClick: () => void navigator.clipboard.writeText(member.userId),
+    },
+  ];
+
   return (
-    <div className="relative">
+    <div
+      className="relative"
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setCtxMenu({ x: e.clientX, y: e.clientY });
+      }}
+    >
       <div
-        className={`group flex items-center gap-2.5 rounded-md px-2 py-1.5 transition hover:bg-[#1e1f22] ${
+        className={`group flex items-center gap-2.5 rounded-md px-2 py-1.5 transition hover:bg-white/[0.05] ${
           isOffline ? "opacity-45 hover:opacity-85" : ""
         }`}
       >
@@ -110,30 +131,33 @@ function MemberRow({
         <div className="flex shrink-0 items-center gap-1">
           {canManageRoles && !member.owner && (
             <button
-              className={`rounded px-1.5 py-1 text-[11px] transition ${
+              className={`grid h-6 w-6 place-items-center rounded transition ${
                 roleMenuOpen
-                  ? "bg-[#5865f2] text-white"
-                  : "hidden bg-[#26262a] text-[#dbdee1] hover:bg-[#5865f2] hover:text-white group-hover:block"
+                  ? "bg-[var(--accent)] text-white"
+                  : "hidden bg-[var(--bg-hover)] text-[#dbdee1] hover:bg-[var(--accent)] hover:text-white group-hover:grid"
               }`}
               onClick={onToggleRoleMenu}
               title={`Gán / gỡ Role cho ${member.displayName}`}
               type="button"
             >
-              🛡
+              <ShieldIcon size={13} />
             </button>
           )}
           {!isMe && (
             <button
-              className="hidden rounded bg-[#26262a] px-1.5 py-1 text-[11px] text-[#dbdee1] hover:bg-[#5865f2] hover:text-white group-hover:block"
+              className="hidden h-6 w-6 place-items-center rounded bg-[var(--bg-hover)] text-[#dbdee1] hover:bg-[var(--accent)] hover:text-white group-hover:grid"
               onClick={() => onStartDm(member.userId)}
               title={`Nhắn tin riêng cho ${member.displayName}`}
               type="button"
             >
-              💬
+              <ChatIcon size={13} />
             </button>
           )}
         </div>
       </div>
+      {ctxMenu && (
+        <ContextMenu items={memberContextItems} onClose={() => setCtxMenu(null)} x={ctxMenu.x} y={ctxMenu.y} />
+      )}
 
       {roleMenuOpen && canManageRoles && !member.owner && (
         <div className="mt-1 rounded-lg border border-white/10 bg-[#1a1a1e] p-2 shadow-xl">
@@ -502,7 +526,7 @@ export function EngagementPanel({
   const canManageRoles = isServerAdmin && !!serverId && roles.length > 0;
 
   return (
-    <aside className="hidden w-60 shrink-0 flex-col border-l border-white/[0.06] bg-[#121214] lg:flex">
+    <aside className="hidden w-60 shrink-0 flex-col border-l border-white/[0.06] bg-[var(--bg-sidebar)] lg:flex">
       <div className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
         {roleError && (
           <div className="rounded-lg border border-[#f23f43]/40 bg-[#f23f43]/15 px-2.5 py-2 text-[11px] text-red-200">

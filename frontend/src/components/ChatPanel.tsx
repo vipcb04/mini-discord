@@ -11,6 +11,15 @@ import {
 } from "../stores/engagementUiStore";
 import { useMessageStore } from "../stores/messageStore";
 import type { ApiEnvelope, ChatMessageDto } from "../types/messaging";
+import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
+import {
+  PencilIcon,
+  PinIcon,
+  PlusIcon,
+  ReplyIcon,
+  SmilePlusIcon,
+  TrashIcon,
+} from "./Icons";
 
 const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "🔥", "🎉"] as const;
 
@@ -264,6 +273,7 @@ function MessageRow({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.rawContent);
   const [emojiMenuOpen, setEmojiMenuOpen] = useState(false);
+  const [ctxMenu, setCtxMenu] = useState<{ x: number; y: number } | null>(null);
 
   const isOwn = message.senderId === currentUserId;
   const profile = membersById[message.senderId];
@@ -291,11 +301,49 @@ function MessageRow({
     minute: "2-digit",
   });
 
+  const contextItems: ContextMenuItem[] = [
+    { label: "Trả lời tin nhắn", onClick: () => onReply(message, authorName) },
+    {
+      label: message.pinned ? "Bỏ ghim tin nhắn" : "Ghim tin nhắn",
+      onClick: () => void togglePin(channelId, message.id),
+    },
+    ...(isOwn
+      ? [
+          {
+            label: "Chỉnh sửa tin nhắn",
+            onClick: () => {
+              setDraft(message.rawContent);
+              setEditing(true);
+            },
+          },
+        ]
+      : []),
+    {
+      label: "Sao chép nội dung",
+      dividerBefore: true,
+      onClick: () => void navigator.clipboard.writeText(message.rawContent),
+    },
+    {
+      label: "Sao chép ID tin nhắn",
+      onClick: () => void navigator.clipboard.writeText(message.id),
+    },
+    {
+      label: "Xóa tin nhắn",
+      danger: true,
+      dividerBefore: true,
+      onClick: () => void deleteMessage(channelId, message.id),
+    },
+  ];
+
   return (
     <article
-      className={`group relative px-4 transition hover:bg-white/[0.025] ${
+      className={`group relative px-4 transition hover:bg-white/[0.03] ${
         showFullHeader ? "mt-3.5 py-1" : "py-0.5"
       }`}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        setCtxMenu({ x: e.clientX, y: e.clientY });
+      }}
     >
       {reply && (
         <div className="mb-1 flex items-center gap-2 pl-5 text-xs text-[#949ba4]">
@@ -305,12 +353,12 @@ function MessageRow({
         </div>
       )}
 
-      {/* Floating Hover Action Toolbar matching Discord Screenshot 2 */}
+      {/* Floating Hover Action Toolbar matching Native Discord / RustCord */}
       {!editing && (
-        <div className="absolute -top-4 right-4 z-10 hidden items-center gap-0.5 rounded-lg border border-white/10 bg-[#1e1f22] p-0.5 shadow-xl group-hover:flex">
+        <div className="absolute -top-4 right-4 z-10 hidden items-center gap-0.5 rounded-lg border border-white/10 bg-[var(--bg-elevated)] p-0.5 shadow-xl group-hover:flex">
           {QUICK_EMOJIS.slice(0, 3).map((emoji) => (
             <button
-              className="grid h-7 w-7 place-items-center rounded text-sm hover:bg-[#35373c]"
+              className="grid h-7 w-7 place-items-center rounded text-sm hover:bg-[var(--bg-hover)]"
               key={emoji}
               onClick={() => void toggleReaction(channelId, message.id, emoji)}
               title={`Thả ${emoji}`}
@@ -321,18 +369,18 @@ function MessageRow({
           ))}
           <div className="relative">
             <button
-              className="grid h-7 w-7 place-items-center rounded text-xs text-[#b5bac1] hover:bg-[#35373c] hover:text-white"
+              className="grid h-7 w-7 place-items-center rounded text-[#b5bac1] hover:bg-[var(--bg-hover)] hover:text-white"
               onClick={() => setEmojiMenuOpen((o) => !o)}
               title="Thêm emoji"
               type="button"
             >
-              ☺+
+              <SmilePlusIcon size={15} />
             </button>
             {emojiMenuOpen && (
-              <div className="absolute right-0 top-8 z-20 flex gap-1 rounded-lg border border-white/10 bg-[#121214] p-1.5 shadow-2xl">
+              <div className="animate-modal absolute right-0 top-8 z-20 flex gap-1 rounded-lg border border-white/10 bg-[#111214] p-1.5 shadow-2xl">
                 {QUICK_EMOJIS.map((emoji) => (
                   <button
-                    className="grid h-7 w-7 place-items-center rounded text-base hover:bg-[#35373c]"
+                    className="grid h-7 w-7 place-items-center rounded text-base hover:bg-[var(--bg-hover)]"
                     key={emoji}
                     onClick={() => {
                       void toggleReaction(channelId, message.id, emoji);
@@ -346,27 +394,28 @@ function MessageRow({
               </div>
             )}
           </div>
+          <div className="mx-0.5 h-4 w-px bg-white/10" />
           <button
-            className={`rounded px-2 py-1 text-xs hover:bg-[#35373c] ${
+            className={`grid h-7 w-7 place-items-center rounded hover:bg-[var(--bg-hover)] ${
               message.pinned ? "text-amber-300" : "text-[#b5bac1] hover:text-white"
             }`}
             onClick={() => void togglePin(channelId, message.id)}
             title={message.pinned ? "Bỏ ghim tin nhắn" : "Ghim tin nhắn"}
             type="button"
           >
-            📌
+            <PinIcon size={14} />
           </button>
           <button
-            className="rounded px-2 py-1 text-xs text-[#b5bac1] hover:bg-[#35373c] hover:text-white"
+            className="grid h-7 w-7 place-items-center rounded text-[#b5bac1] hover:bg-[var(--bg-hover)] hover:text-white"
             onClick={() => onReply(message, authorName)}
             title="Trả lời"
             type="button"
           >
-            ↩
+            <ReplyIcon size={14} />
           </button>
           {isOwn && (
             <button
-              className="rounded px-2 py-1 text-xs text-[#b5bac1] hover:bg-[#35373c] hover:text-white"
+              className="grid h-7 w-7 place-items-center rounded text-[#b5bac1] hover:bg-[var(--bg-hover)] hover:text-white"
               onClick={() => {
                 setDraft(message.rawContent);
                 setEditing(true);
@@ -374,18 +423,21 @@ function MessageRow({
               title="Chỉnh sửa"
               type="button"
             >
-              ✎
+              <PencilIcon size={14} />
             </button>
           )}
           <button
-            className="rounded px-2 py-1 text-xs text-[#f23f43] hover:bg-[#f23f43]/15"
+            className="grid h-7 w-7 place-items-center rounded text-[#f23f43] hover:bg-[#f23f43]/15"
             onClick={() => void deleteMessage(channelId, message.id)}
             title="Xóa"
             type="button"
           >
-            🗑
+            <TrashIcon size={14} />
           </button>
         </div>
+      )}
+      {ctxMenu && (
+        <ContextMenu items={contextItems} onClose={() => setCtxMenu(null)} x={ctxMenu.x} y={ctxMenu.y} />
       )}
 
       <div className="flex items-start gap-3.5">
@@ -626,7 +678,7 @@ export function ChatPanel({ channelId, channelName, isDm = false }: ChatPanelPro
   };
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col bg-[#1a1a1e]">
+    <div className="relative flex min-h-0 flex-1 flex-col bg-[var(--bg-canvas)]">
       {wsStatus !== "connected" && (
         <div className="bg-amber-500/20 px-4 py-1 text-center text-xs font-medium text-amber-200">
           Đang đồng bộ lại kết nối WebSocket đa node...
@@ -793,7 +845,7 @@ export function ChatPanel({ channelId, channelName, isDm = false }: ChatPanelPro
         )}
 
         <form
-          className={`flex items-center gap-2 border border-white/[0.07] bg-[#222327] px-3 py-2 ${
+          className={`flex items-center gap-2 border border-white/[0.07] bg-[var(--bg-composer)] px-3 py-2 ${
             replyTarget ? "rounded-b-xl" : "rounded-xl"
           }`}
           onSubmit={(e) => void handleSubmit(e)}
@@ -809,13 +861,13 @@ export function ChatPanel({ channelId, channelName, isDm = false }: ChatPanelPro
             type="file"
           />
           <button
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#b5bac1] text-base font-bold text-[#222327] transition hover:bg-white"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#b5bac1] text-[var(--bg-composer)] transition hover:bg-white"
             disabled={uploading}
             onClick={() => fileInputRef.current?.click()}
-            title="Đính kèm ảnh / tệp tin"
+            title="Đính kèm ảnh / tệp tin (PDF, Word, Excel, ZIP...)"
             type="button"
           >
-            {uploading ? "…" : "+"}
+            {uploading ? <span className="text-xs font-bold">…</span> : <PlusIcon size={15} />}
           </button>
 
           <input
@@ -829,12 +881,12 @@ export function ChatPanel({ channelId, channelName, isDm = false }: ChatPanelPro
 
           <div className="relative">
             <button
-              className="grid h-8 w-8 place-items-center rounded text-lg text-[#b5bac1] hover:text-white"
+              className="grid h-8 w-8 place-items-center rounded text-[#b5bac1] hover:text-white"
               onClick={() => setComposerEmojiOpen((o) => !o)}
               title="Chèn emoji"
               type="button"
             >
-              ☺
+              <SmilePlusIcon size={18} />
             </button>
             {composerEmojiOpen && (
               <div className="absolute bottom-10 right-0 z-30 flex gap-1 rounded-lg border border-white/10 bg-[#121214] p-2 shadow-2xl">

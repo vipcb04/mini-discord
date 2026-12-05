@@ -1,4 +1,5 @@
 import type { ServerMembership } from "../types/workspace";
+import { PlusIcon } from "./Icons";
 
 interface ServerRailProps {
   servers: ServerMembership[];
@@ -35,21 +36,21 @@ export function ServerRail({
   return (
     <nav
       aria-label="Servers và Tin nhắn trực tiếp"
-      className="flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-white/[0.04] bg-[#121214] py-3"
+      className="flex w-[72px] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-white/[0.05] bg-[var(--bg-rail)] py-3"
     >
       {/* Top Discord Direct Messages Button */}
       <div className="group relative flex w-full items-center justify-center">
         <span
-          className={`absolute left-0 w-1 rounded-r-full bg-white transition-all ${
+          className={`absolute left-0 w-1 rounded-r-full bg-white transition-all duration-150 ${
             dmActive ? "h-10" : "h-0 group-hover:h-5"
           }`}
         />
         <button
           aria-label="Tin nhắn trực tiếp"
-          className={`grid h-12 w-12 place-items-center transition-all ${
+          className={`grid h-12 w-12 place-items-center transition-all duration-150 ${
             dmActive
-              ? "rounded-2xl bg-[#5865f2] text-white"
-              : "rounded-[24px] bg-[#1e1f22] text-[#dbdee1] hover:rounded-2xl hover:bg-[#5865f2] hover:text-white"
+              ? "rounded-2xl bg-[var(--accent)] text-white shadow-md shadow-black/30"
+              : "rounded-[24px] bg-[var(--bg-elevated)] text-[#dbdee1] hover:rounded-2xl hover:bg-[var(--accent)] hover:text-white"
           }`}
           onClick={onSelectDm}
           title="Tin nhắn trực tiếp (DM)"
@@ -61,12 +62,12 @@ export function ServerRail({
         </button>
       </div>
 
-      <div className="my-0.5 h-[2px] w-8 rounded-full bg-[#26262a]" />
+      <div className="my-0.5 h-[2px] w-8 rounded-full bg-white/[0.08]" />
 
-      {loading && <div className="h-12 w-12 animate-pulse rounded-full bg-[#1e1f22]" />}
+      {loading && <div className="h-12 w-12 animate-pulse rounded-full bg-[var(--bg-elevated)]" />}
       {error && (
         <button
-          className="grid h-12 w-12 place-items-center rounded-full bg-red-500/20 text-sm text-red-300"
+          className="grid h-12 w-12 place-items-center rounded-full bg-red-500/20 text-sm font-bold text-red-300"
           onClick={onReload}
           title={error}
           type="button"
@@ -80,16 +81,16 @@ export function ServerRail({
         return (
           <div className="group relative flex w-full items-center justify-center" key={server.id}>
             <span
-              className={`absolute left-0 w-1 rounded-r-full bg-white transition-all ${
+              className={`absolute left-0 w-1 rounded-r-full bg-white transition-all duration-150 ${
                 active ? "h-10" : "h-0 group-hover:h-5"
               }`}
             />
             <button
               aria-label={server.name}
-              className={`grid h-12 w-12 place-items-center text-sm font-bold transition-all ${
+              className={`grid h-12 w-12 place-items-center text-[13px] font-bold tracking-tight transition-all duration-150 ${
                 active
-                  ? "rounded-2xl bg-[#5865f2] text-white"
-                  : "rounded-[24px] bg-[#1e1f22] text-[#dbdee1] hover:rounded-2xl hover:bg-[#5865f2] hover:text-white"
+                  ? "rounded-2xl bg-[var(--accent)] text-white shadow-md shadow-black/30"
+                  : "rounded-[24px] bg-[var(--bg-elevated)] text-[#dbdee1] hover:rounded-2xl hover:bg-[var(--accent)] hover:text-white"
               }`}
               onClick={() => onSelect(server.id)}
               title={server.name}
@@ -101,25 +102,29 @@ export function ServerRail({
         );
       })}
 
-      <div className="my-0.5 h-[2px] w-8 rounded-full bg-[#26262a]" />
+      <div className="my-0.5 h-[2px] w-8 rounded-full bg-white/[0.08]" />
 
       <button
         aria-label="Tạo server"
-        className="grid h-12 w-12 place-items-center rounded-[24px] bg-[#1e1f22] text-2xl font-light text-[#23a559] transition-all hover:rounded-2xl hover:bg-[#23a559] hover:text-white"
+        className="grid h-12 w-12 place-items-center rounded-[24px] bg-[var(--bg-elevated)] text-[#23a55a] transition-all duration-150 hover:rounded-2xl hover:bg-[#23a55a] hover:text-white"
         onClick={onCreate}
         title="Tạo server mới"
         type="button"
       >
-        +
+        <PlusIcon size={20} />
       </button>
       <button
         aria-label="Tham gia bằng mã mời"
-        className="grid h-12 w-12 place-items-center rounded-[24px] bg-[#1e1f22] text-lg text-[#23a559] transition-all hover:rounded-2xl hover:bg-[#23a559] hover:text-white"
+        className="grid h-12 w-12 place-items-center rounded-[24px] bg-[var(--bg-elevated)] text-sm font-bold text-[#23a55a] transition-all duration-150 hover:rounded-2xl hover:bg-[#23a55a] hover:text-white"
         onClick={onJoin}
-        title="Tham gia server bằng mã mời"
+        title="Tham gia server bằng mã mời 6 ký tự"
         type="button"
       >
-        ↦
+        <svg fill="none" height={18} stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} viewBox="0 0 24 24" width={18}>
+          <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+          <polyline points="10 17 15 12 10 7" />
+          <line x1="15" x2="3" y1="12" y2="12" />
+        </svg>
       </button>
     </nav>
   );

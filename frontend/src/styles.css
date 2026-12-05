@@ -2,11 +2,54 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
+:root,
+html[data-theme="onyx"] {
   color-scheme: dark;
-  font-family: Inter, "gg sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: "Inter", "gg sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --bg-rail: #121214;
+  --bg-sidebar: #121214;
+  --bg-canvas: #1a1a1e;
+  --bg-composer: #222327;
+  --bg-elevated: #1e1f22;
+  --bg-hover: #26262a;
+  --accent: #5865f2;
+  --accent-hover: #4752c4;
+}
+
+html[data-theme="ash"] {
+  --bg-rail: #1e1f22;
+  --bg-sidebar: #2b2d31;
+  --bg-canvas: #313338;
+  --bg-composer: #383a40;
+  --bg-elevated: #232428;
+  --bg-hover: #35373c;
+  --accent: #5865f2;
+  --accent-hover: #4752c4;
+}
+
+html[data-theme="midnight"] {
+  --bg-rail: #090a0f;
+  --bg-sidebar: #0e1017;
+  --bg-canvas: #131620;
+  --bg-composer: #1b1f2e;
+  --bg-elevated: #10131c;
+  --bg-hover: #202538;
+  --accent: #6366f1;
+  --accent-hover: #4f46e5;
+}
+
+html[data-theme="dusk"] {
+  --bg-rail: #15121c;
+  --bg-sidebar: #1b1626;
+  --bg-canvas: #211b2e;
+  --bg-composer: #2a223b;
+  --bg-elevated: #191423;
+  --bg-hover: #322847;
+  --accent: #a855f7;
+  --accent-hover: #9333ea;
 }
 
 * {
@@ -17,20 +60,37 @@ body {
   margin: 0;
   min-width: 360px;
   min-height: 100vh;
-  background: #313338;
+  background: var(--bg-rail);
   color: #dbdee1;
+  user-select: none;
+}
+
+p,
+span,
+code,
+pre,
+input,
+textarea {
+  user-select: text;
 }
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
 }
 
-/* Discord-style subtle dark scrollbars */
+code,
+pre,
+.font-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Native-feel ultra-thin Discord scrollbars */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -38,51 +98,56 @@ select {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1a1b1e;
+  background: rgba(255, 255, 255, 0.08);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #232428;
+  background: rgba(255, 255, 255, 0.18);
 }
 
 .field {
   width: 100%;
-  border: 1px solid rgb(255 255 255 / 10%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 0.5rem;
-  background: #1e1f22;
-  padding: 0.65rem 0.8rem;
+  background: var(--bg-rail);
+  padding: 0.6rem 0.8rem;
   color: #f2f3f5;
   outline: none;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .field:focus {
-  border-color: #5865f2;
-  box-shadow: 0 0 0 2px rgb(88 101 242 / 25%);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(88, 101, 242, 0.25);
 }
 
 .primary-button {
-  border-radius: 0.45rem;
-  background: #5865f2;
-  padding: 0.6rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--accent);
+  padding: 0.55rem 1rem;
   color: white;
   font-weight: 600;
-  transition: background 120ms ease;
+  transition: background 120ms ease, transform 80ms ease;
 }
 
 .primary-button:hover:not(:disabled) {
-  background: #4752c4;
+  background: var(--accent-hover);
+}
+
+.primary-button:active:not(:disabled) {
+  transform: translateY(0.5px);
 }
 
 .primary-button:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: 0.5;
 }
 
 .secondary-button {
-  border: 1px solid rgb(255 255 255 / 10%);
-  border-radius: 0.45rem;
-  background: rgb(255 255 255 / 6%);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.06);
   padding: 0.5rem 0.85rem;
   color: #dbdee1;
   font-weight: 500;
@@ -90,7 +155,7 @@ select {
 }
 
 .secondary-button:hover {
-  background: rgb(255 255 255 / 12%);
+  background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
 }
 
@@ -100,16 +165,31 @@ select {
   width: 3rem;
   place-items: center;
   border-radius: 1.5rem;
-  background: #313338;
-  color: #23a559;
-  font-size: 1.5rem;
-  transition: border-radius 150ms ease, background 150ms ease, color 150ms ease;
+  background: var(--bg-composer);
+  color: #23a55a;
+  font-size: 1.35rem;
+  transition: border-radius 150ms cubic-bezier(0.2, 0.8, 0.2, 1), background 150ms ease, color 150ms ease;
 }
 
 .rail-action:hover {
   border-radius: 1rem;
-  background: #23a559;
+  background: #23a55a;
   color: white;
+}
+
+@keyframes modalPop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-modal {
+  animation: modalPop 130ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (max-width: 680px) {
