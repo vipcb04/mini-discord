@@ -18,6 +18,7 @@ public class RedisModerationStateAdapter implements ModerationStatePort {
 
     private static final String KEY_MUTE = "collab:messaging:mute:%d:%d";
     private static final String KEY_SLOWMODE_CONFIG = "collab:messaging:slowmode:cfg:%d";
+    private static final String KEY_SLOWMODE_PREV = "collab:messaging:slowmode:prev:%d";
     private static final String KEY_SLOWMODE_COOLDOWN = "collab:messaging:slowmode:cd:%d:%d";
 
     private final StringRedisTemplate redisTemplate;
@@ -67,6 +68,27 @@ public class RedisModerationStateAdapter implements ModerationStatePort {
         } else {
             redisTemplate.opsForValue().set(key, String.valueOf(seconds));
         }
+    }
+
+    @Override
+    public Integer getPreviousChannelSlowmode(Long channelId) {
+        String value = redisTemplate.opsForValue().get(KEY_SLOWMODE_PREV.formatted(channelId));
+        if (value == null) {
+            return null;
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    @Override
+    public void setPreviousChannelSlowmode(Long channelId, int seconds) {
+        redisTemplate.opsForValue().set(
+                KEY_SLOWMODE_PREV.formatted(channelId),
+                String.valueOf(Math.max(0, seconds))
+        );
     }
 
     @Override

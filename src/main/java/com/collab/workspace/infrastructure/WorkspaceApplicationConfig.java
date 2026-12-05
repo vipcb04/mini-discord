@@ -102,9 +102,12 @@ public class WorkspaceApplicationConfig {
             ChannelRepositoryPort channels,
             CategoryRepositoryPort categories,
             ServerPermissionChecker permissions,
-            WorkspaceTransactionPort transactions
+            WorkspaceTransactionPort transactions,
+            RoleRepositoryPort roles,
+            EventPublisherPort events,
+            ChannelFactoryRegistry factories
     ) {
-        return new ManageChannelUseCase(channels, categories, permissions, transactions);
+        return new ManageChannelUseCase(channels, categories, permissions, transactions, roles, events, factories);
     }
 
     @Bean

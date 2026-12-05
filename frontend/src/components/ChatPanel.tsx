@@ -589,13 +589,16 @@ export function ChatPanel({ channelId, channelName, isDm = false }: ChatPanelPro
       const formData = new FormData();
       formData.append("file", selectedFile);
       formData.append("channelId", channelId);
-      const res = await http.post<ApiEnvelope<{ fileName: string; publicUrl: string }>>(
+      const res = await http.post<ApiEnvelope<{ id: string; fileName: string; publicUrl: string }>>(
         "/engagement/attachments",
         formData,
         { headers: { "Content-Type": "multipart/form-data" } },
       );
       const uploaded = res.data.data;
-      await sendMessage(channelId, `📎 ${uploaded.fileName}\n${uploaded.publicUrl}`);
+      const created = await sendMessage(channelId, `📎 ${uploaded.fileName}\n${uploaded.publicUrl}`);
+      if (uploaded.id && created?.id) {
+        await http.post(`/engagement/attachments/${uploaded.id}/link/${created.id}`).catch(() => undefined);
+      }
     } catch (err) {
       setUploadError(errorMessage(err));
     } finally {

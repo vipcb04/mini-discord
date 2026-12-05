@@ -199,7 +199,7 @@ public class MessageCommandService {
         MessageRepositoryPort.StoredMessage updated = messageRepository.save(
                 new MessageRepositoryPort.StoredMessage(
                         existing.id(), existing.channelId(), existing.senderId(),
-                        newContent.trim(), true, existing.createdAt(), now
+                        newContent.trim(), true, existing.pinned(), existing.createdAt(), now
                 )
         );
 
@@ -210,7 +210,7 @@ public class MessageCommandService {
         Message message = new Message(
                 updated.id(), updated.channelId(), updated.senderId(),
                 updated.content(), MessageDecoratorPipeline.render(updated.content(), true),
-                true, updated.createdAt(), updated.updatedAt(), reactions
+                true, updated.pinned(), updated.createdAt(), updated.updatedAt(), reactions
         );
 
         realtimeBroadcast.broadcastToChannel(channelId, new RealtimeBroadcastPort.RealtimePacket(
@@ -372,6 +372,16 @@ public class MessageCommandService {
             @Override
             public void setSlowmodeSeconds(Long channelId, int seconds) {
                 moderationState.setChannelSlowmodeOverride(channelId, seconds);
+            }
+
+            @Override
+            public java.util.Optional<Integer> getPreviousSlowmodeSeconds(Long channelId) {
+                return java.util.Optional.ofNullable(moderationState.getPreviousChannelSlowmode(channelId));
+            }
+
+            @Override
+            public void savePreviousSlowmodeSeconds(Long channelId, int seconds) {
+                moderationState.setPreviousChannelSlowmode(channelId, seconds);
             }
 
             @Override

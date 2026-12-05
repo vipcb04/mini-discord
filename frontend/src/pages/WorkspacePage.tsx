@@ -30,7 +30,7 @@ import type {
   InviteResponse,
 } from "../types/workspace";
 
-type DialogMode = "create-server" | "join-server" | "create-content" | "invite" | null;
+type DialogMode = "create-server" | "join-server" | "create-content" | "invite" | "audit-log" | null;
 type ContentMode = "category" | "channel";
 
 const findChannel = (nodes: ChannelNodeDto[], id: string | null): ChannelNodeDto | null => {
@@ -460,6 +460,124 @@ function EditChannelDialog({
   );
 }
 
+interface AuditLogEntryDto {
+  id: string;
+  serverId: string;
+  actorId: string;
+  action: string;
+  targetId: string | null;
+  details: Record<string, unknown>;
+  createdAt: string;
+}
+
+const AUDIT_ACTION_LABELS: Record<string, { label: string; badge: string }> = {
+  INVITE_CREATED: { label: "Tạo mã mời", badge: "bg-emerald-500/20 text-emerald-300" },
+  ROLE_ASSIGNED: { label: "Gán Role", badge: "bg-[#5865f2]/25 text-[#c9cdfb]" },
+  ROLE_REVOKED: { label: "Gỡ Role", badge: "bg-amber-500/20 text-amber-300" },
+  CHANNEL_LOCKED: { label: "Khóa kênh", badge: "bg-red-500/20 text-red-300" },
+  CHANNEL_PERMISSIONS_UPDATED: { label: "Cập nhật quyền kênh", badge: "bg-sky-500/20 text-sky-300" },
+};
+
+function AuditLogDialog({ serverId, onClose }: { serverId: string; onClose: () => void }) {
+  const membersById = useEngagementUiStore((s) => s.membersById);
+  const directoryById = useEngagementUiStore((s) => s.directoryById);
+  const [entries, setEntries] = useState<AuditLogEntryDto[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = async (cursor?: string | null) => {
+    if (cursor) setLoadingMore(true);
+    else setLoading(true);
+    setError(null);
+    try {
+      const qs = cursor ? `?cursor=${encodeURIComponent(cursor)}&limit=30` : "?limit=30";
+      const res = await http.get<{ entries: AuditLogEntryDto[]; nextCursor: string | null }>(
+        `/servers/${serverId}/audit-log${qs}`,
+      );
+      setEntries((prev) => (cursor ? [...prev, ...(res.data.entries ?? [])] : (res.data.entries ?? [])));
+      setNextCursor(res.data.nextCursor ?? null);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  };
+
+  useEffect(() => {
+    void load(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serverId]);
+
+  return (
+    <Dialog onClose={onClose} title="📜 Nhật ký Kiểm toán Server (Audit Log)">
+      <div className="space-y-3">
+        {error && <p className="rounded-lg bg-red-500/15 p-3 text-xs text-red-200">{error}</p>}
+        {loading ? (
+          <p className="py-8 text-center text-xs text-[#949ba4]">Đang tải nhật ký kiểm toán...</p>
+        ) : entries.length === 0 ? (
+          <p className="py-8 text-center text-xs text-[#949ba4]">
+            Chưa có sự kiện quản trị nào được ghi nhận trong server này.
+          </p>
+        ) : (
+          <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+            {entries.map((entry) => {
+              const actorName =
+                membersById[entry.actorId]?.displayName ??
+                directoryById[entry.actorId]?.displayName ??
+                `User #${entry.actorId}`;
+              const meta = AUDIT_ACTION_LABELS[entry.action] ?? {
+                label: entry.action,
+                badge: "bg-white/10 text-slate-200",
+              };
+              return (
+                <div
+                  className="rounded-lg border border-white/[0.06] bg-[#121214] p-3 text-xs"
+                  key={entry.id}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${meta.badge}`}>
+                        {meta.label}
+                      </span>
+                      <span className="font-semibold text-white">{actorName}</span>
+                    </div>
+                    <span className="text-[10px] text-[#949ba4]">
+                      {new Date(entry.createdAt).toLocaleString("vi-VN")}
+                    </span>
+                  </div>
+                  {entry.targetId && (
+                    <p className="mt-1 font-mono text-[11px] text-[#949ba4]">Target ID: #{entry.targetId}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <div className="flex items-center justify-between pt-1">
+          {nextCursor ? (
+            <button
+              className="secondary-button px-3 py-1.5 text-xs"
+              disabled={loadingMore}
+              onClick={() => void load(nextCursor)}
+              type="button"
+            >
+              {loadingMore ? "Đang tải..." : "Tải thêm"}
+            </button>
+          ) : (
+            <span />
+          )}
+          <button className="primary-button px-4 py-1.5 text-xs" onClick={onClose} type="button">
+            Đóng
+          </button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 function InviteDialog({ serverId, onClose }: { serverId: string; onClose: () => void }) {
   const [expirationHours, setExpirationHours] = useState<number | null>(24);
   const [maxUses, setMaxUses] = useState("10");
@@ -780,6 +898,7 @@ export function WorkspacePage() {
               setDialog("create-content");
             }}
             onCreateInvite={() => setDialog("invite")}
+            onOpenAuditLog={() => setDialog("audit-log")}
             onEditCategory={(cat) => setEditingCategory(cat)}
             onEditChannel={(ch) => setEditingChannel(ch)}
             onReload={() => void refreshTree().catch(() => undefined)}
@@ -993,6 +1112,9 @@ export function WorkspacePage() {
       )}
       {dialog === "invite" && selectedServerId && (
         <InviteDialog onClose={() => setDialog(null)} serverId={selectedServerId} />
+      )}
+      {dialog === "audit-log" && selectedServerId && (
+        <AuditLogDialog onClose={() => setDialog(null)} serverId={selectedServerId} />
       )}
       {editingCategory && (
         <EditCategoryDialog

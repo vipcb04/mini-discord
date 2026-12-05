@@ -42,6 +42,7 @@ public final class SlowmodeCommand implements SlashCommand {
         }
         int previous = gateway.getSlowmodeSeconds(context.channelId());
         previousSlowmodeByChannel.put(context.channelId(), previous);
+        gateway.savePreviousSlowmodeSeconds(context.channelId(), previous);
         gateway.setSlowmodeSeconds(context.channelId(), seconds);
         if (seconds == 0) {
             return CommandResult.ok("Đã tắt chế độ chậm (Slowmode = 0s) cho kênh này.");
@@ -54,7 +55,8 @@ public final class SlowmodeCommand implements SlashCommand {
         if (!gateway.canManageMessages(context.executorId(), context.channelId())) {
             return CommandResult.fail("Bạn cần quyền MANAGE_MESSAGES để hoàn tác /slowmode.");
         }
-        int previous = previousSlowmodeByChannel.getOrDefault(context.channelId(), 0);
+        int previous = gateway.getPreviousSlowmodeSeconds(context.channelId())
+                .orElseGet(() -> previousSlowmodeByChannel.getOrDefault(context.channelId(), 0));
         gateway.setSlowmodeSeconds(context.channelId(), previous);
         return CommandResult.ok("Đã hoàn tác Slowmode về " + previous + " giây.");
     }

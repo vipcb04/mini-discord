@@ -56,6 +56,20 @@ class ArchitectureTest {
             .allowEmptyShould(true);
 
     @ArchTest
+    static final ArchRule messagingLayers = layeredArchitecture()
+            .consideringOnlyDependenciesInLayers()
+            .layer("API").definedBy("com.collab.messaging.api..")
+            .layer("Application").definedBy("com.collab.messaging.application..")
+            .layer("Domain").definedBy("com.collab.messaging.domain..")
+            .layer("Infrastructure").definedBy("com.collab.messaging.infrastructure..")
+            .whereLayer("API").mayOnlyAccessLayers("Application", "Domain")
+            .whereLayer("Application").mayOnlyAccessLayers("Domain")
+            .whereLayer("Domain").mayNotAccessAnyLayer()
+            .whereLayer("Infrastructure").mayOnlyAccessLayers("Application", "Domain")
+            .because("messaging follows Hexagonal Architecture: dependencies point inward toward Domain")
+            .allowEmptyShould(true);
+
+    @ArchTest
     static final ArchRule paginationAndPresenceRules = classes()
             .should(avoidOffsetAndPresencePersistence())
             .because("message history uses cursors and online presence must not be stored in SQL")

@@ -231,7 +231,7 @@ export function EngagementPanel({
     try {
       const params = new URLSearchParams();
       params.set("channelId", channelId);
-      if (searchText.trim()) params.set("keyword", searchText.trim());
+      if (searchText.trim()) params.set("q", searchText.trim());
       if (withFiles) params.set("hasAttachments", "true");
       const res = await http.get<ApiEnvelope<SearchResult[]>>(
         `/engagement/search/messages?${params.toString()}`,

@@ -24,7 +24,7 @@ interface MessageState {
   typingUsers: Record<string, { displayName: string; expiresAt: number }>;
   loadHistory: (channelId: string) => Promise<void>;
   loadOlder: () => Promise<void>;
-  sendMessage: (channelId: string, content: string) => Promise<void>;
+  sendMessage: (channelId: string, content: string) => Promise<ChatMessageDto | null>;
   sendTyping: (channelId: string, displayName: string) => Promise<void>;
   editMessage: (channelId: string, messageId: string, content: string) => Promise<void>;
   togglePin: (channelId: string, messageId: string) => Promise<void>;
@@ -120,7 +120,7 @@ export const useMessageStore = create<MessageState>((set, get) => ({
       const data = res.data.data;
       if (data.isCommand) {
         set({ sending: false, systemNotice: data.commandNotice });
-        return;
+        return null;
       }
       if (data.message) {
         const created = data.message;
@@ -130,8 +130,10 @@ export const useMessageStore = create<MessageState>((set, get) => ({
           }
           return { messages: [...state.messages, created], sending: false };
         });
+        return created;
       } else {
         set({ sending: false });
+        return null;
       }
     } catch (err) {
       set({ sending: false, error: extractError(err) });

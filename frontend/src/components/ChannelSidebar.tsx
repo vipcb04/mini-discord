@@ -13,6 +13,7 @@ interface ChannelSidebarProps {
   onEditCategory?: (category: ChannelNodeDto) => void;
   onEditChannel?: (channel: ChannelNodeDto) => void;
   onCreateInvite: () => void;
+  onOpenAuditLog?: () => void;
   onReload: () => void;
   footer?: ReactNode;
 }
@@ -98,6 +99,7 @@ export function ChannelSidebar({
   onEditCategory,
   onEditChannel,
   onCreateInvite,
+  onOpenAuditLog,
   onReload,
   footer,
 }: ChannelSidebarProps) {
@@ -117,7 +119,18 @@ export function ChannelSidebar({
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-white/[0.05] px-4">
         <h1 className="truncate text-[15px] font-bold text-white">{server?.name ?? "Mini Discord"}</h1>
         {server?.admin && (
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
+            {onOpenAuditLog && (
+              <button
+                aria-label="Nhật ký kiểm toán Server"
+                className="grid h-7 w-7 place-items-center rounded text-sm text-[#949ba4] hover:bg-white/10 hover:text-white"
+                onClick={onOpenAuditLog}
+                title="Nhật ký kiểm toán (Audit Log)"
+                type="button"
+              >
+                📜
+              </button>
+            )}
             <button
               aria-label="Mời thành viên"
               className="grid h-7 w-7 place-items-center rounded text-sm text-[#949ba4] hover:bg-white/10 hover:text-white"

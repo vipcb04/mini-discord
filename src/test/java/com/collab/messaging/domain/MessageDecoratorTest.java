@@ -24,4 +24,10 @@ class MessageDecoratorTest {
         String rendered = MessageDecoratorPipeline.render("**bold** *italic* ~~old~~ `mvn test`", false);
         assertThat(rendered).isEqualTo("[[BOLD:bold]] [[ITALIC:italic]] [[STRIKE:old]] [[CODE:mvn test]]");
     }
+
+    @Test
+    void protectsAsterisksAndTildesInsideInlineCode() {
+        String rendered = MessageDecoratorPipeline.render("Calc `2 * 3 * 4` and **sum**", false);
+        assertThat(rendered).isEqualTo("Calc [[CODE:2 * 3 * 4]] and [[BOLD:sum]]");
+    }
 }
