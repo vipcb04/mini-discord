@@ -134,7 +134,7 @@ services:
 
   # ==========================================================
   # 7. Workspace Frontend (Static React/Vite build)
-  #    Entry Point: http://localhost:5173
+  #    Entry Point: http://localhost:3000 (override via FRONTEND_PORT)
   # ==========================================================
   frontend:
     build:
@@ -143,7 +143,7 @@ services:
     container_name: collab-frontend
     restart: unless-stopped
     ports:
-      - "5173:80"
+      - "${FRONTEND_PORT:-3000}:80"
     depends_on:
       - nginx
 
