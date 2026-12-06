@@ -4,5 +4,6 @@ public enum NodeType {
     CATEGORY,
     TEXT,
     ANNOUNCEMENT,
-    READ_ONLY
+    READ_ONLY,
+    VOICE
 }

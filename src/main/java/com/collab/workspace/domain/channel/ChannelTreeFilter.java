@@ -63,6 +63,14 @@ public final class ChannelTreeFilter {
                     readOnly.syncPermissions()
             );
         }
+        if (root instanceof VoiceChannel voice) {
+            return new VoiceChannel(
+                    voice.id(),
+                    voice.name(),
+                    voice.overwrite(),
+                    voice.syncPermissions()
+            );
+        }
         return root;
     }
 }

@@ -41,7 +41,8 @@ public final class ChannelFactoryRegistry {
         return new ChannelFactoryRegistry(Map.of(
                 ChannelType.TEXT, new TextChannelFactory(),
                 ChannelType.ANNOUNCEMENT, new AnnouncementChannelFactory(),
-                ChannelType.READ_ONLY, new ReadOnlyChannelFactory()
+                ChannelType.READ_ONLY, new ReadOnlyChannelFactory(),
+                ChannelType.VOICE, new VoiceChannelFactory()
         ));
     }
 }

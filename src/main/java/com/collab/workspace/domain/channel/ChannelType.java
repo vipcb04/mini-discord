@@ -6,5 +6,6 @@ package com.collab.workspace.domain.channel;
 public enum ChannelType {
     TEXT,
     ANNOUNCEMENT,
-    READ_ONLY
+    READ_ONLY,
+    VOICE
 }

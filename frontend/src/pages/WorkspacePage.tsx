@@ -14,17 +14,21 @@ import {
   PinIcon,
   SearchIcon,
   UsersIcon,
+  VolumeIcon,
 } from "../components/Icons";
 import { PermissionDialog } from "../components/PermissionDialog";
 import { ProfileDialog } from "../components/ProfileDialog";
 import { QuickSwitcher } from "../components/QuickSwitcher";
 import { ServerRail } from "../components/ServerRail";
 import { UserPanel } from "../components/UserPanel";
+import { VoiceRoomPanel } from "../components/VoiceRoomPanel";
+import { VoiceStatusBar } from "../components/VoiceStatusBar";
 import { errorMessage, http } from "../lib/api/http";
 import { connectAclUpdates } from "../lib/ws/aclClient";
 import { useAuthStore } from "../stores/authStore";
 import { useChannelTreeStore } from "../stores/channelTreeStore";
 import { useThemeStore } from "../stores/themeStore";
+import { useVoiceStore } from "../stores/voiceStore";
 import {
   avatarBgColor,
   STATUS_META,
@@ -216,9 +220,10 @@ function CreateContentDialog({
             <label className="block text-sm text-slate-200">
               Loại kênh
               <select className="field mt-2" onChange={(event) => setType(event.target.value as ChannelType)} value={type}>
-                <option value="TEXT">Text</option>
-                <option value="ANNOUNCEMENT">Announcement</option>
-                <option value="READ_ONLY">Read-only</option>
+                <option value="TEXT">Text (Nhắn tin)</option>
+                <option value="VOICE">Voice (Kênh thoại WebRTC)</option>
+                <option value="ANNOUNCEMENT">Announcement (Thông báo)</option>
+                <option value="READ_ONLY">Read-only (Chỉ đọc)</option>
               </select>
             </label>
           </>
@@ -422,9 +427,10 @@ function EditChannelDialog({
         <label className="block text-sm text-slate-200">
           Loại kênh
           <select className="field mt-2" onChange={(e) => setType(e.target.value as ChannelType)} value={type}>
-            <option value="TEXT">Text</option>
-            <option value="ANNOUNCEMENT">Announcement</option>
-            <option value="READ_ONLY">Read-only</option>
+            <option value="TEXT">Text (Nhắn tin)</option>
+            <option value="VOICE">Voice (Kênh thoại WebRTC)</option>
+            <option value="ANNOUNCEMENT">Announcement (Thông báo)</option>
+            <option value="READ_ONLY">Read-only (Chỉ đọc)</option>
           </select>
         </label>
         {error && <p className="text-sm text-red-300">{error}</p>}
@@ -691,7 +697,19 @@ export function WorkspacePage() {
   const fetchTree = useChannelTreeStore((state) => state.fetchTree);
   const clearTree = useChannelTreeStore((state) => state.clear);
   const unreadMentions = useMessageStore((state) => state.unreadMentions);
+  const unreadChannels = useMessageStore((state) => state.unreadChannels);
+  const unreadByServer = useMessageStore((state) => state.unreadByServer);
+  const unreadDms = useMessageStore((state) => state.unreadDms);
   const addUnreadMention = useMessageStore((state) => state.addUnreadMention);
+  const recordServerChannelActivity = useMessageStore((state) => state.recordServerChannelActivity);
+  const recordDmActivity = useMessageStore((state) => state.recordDmActivity);
+  const markChannelRead = useMessageStore((state) => state.markChannelRead);
+  const myUserId = useAuthStore((state) => state.user?.userId ?? "");
+  const unreadDmTotal = useMemo(
+    () => Object.values(unreadDms).reduce((acc, n) => acc + n, 0),
+    [unreadDms],
+  );
+  const serverIdsKey = useMemo(() => servers.map((s) => s.id).join(","), [servers]);
 
   const directoryById = useEngagementUiStore((s) => s.directoryById);
   const presenceByUserId = useEngagementUiStore((s) => s.presenceByUserId);
@@ -798,6 +816,7 @@ export function WorkspacePage() {
   useEffect(() => {
     if (!token) return;
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const serverIds = serverIdsKey ? serverIdsKey.split(",").filter(Boolean) : [];
     const client = new Client({
       brokerURL: `${protocol}//${window.location.host}/ws?token=${encodeURIComponent(token)}`,
       reconnectDelay: 3000,
@@ -813,13 +832,58 @@ export function WorkspacePage() {
             // Ignore
           }
         });
+        for (const sid of serverIds) {
+          client.subscribe(`/topic/server.${sid}.activity`, (frame: IMessage) => {
+            try {
+              const packet = JSON.parse(frame.body) as {
+                channelId?: string | number;
+                payload?: { serverId?: string; senderId?: string; channelId?: string };
+              };
+              const chId = String(packet.payload?.channelId ?? packet.channelId ?? "");
+              const sId = String(packet.payload?.serverId ?? sid);
+              const senderId = String(packet.payload?.senderId ?? "");
+              if (chId) {
+                recordServerChannelActivity(sId, chId, senderId, myUserId);
+              }
+            } catch {
+              // Ignore
+            }
+          });
+        }
+        if (myUserId) {
+          client.subscribe(`/topic/user.${myUserId}.dm-activity`, (frame: IMessage) => {
+            try {
+              const packet = JSON.parse(frame.body) as {
+                channelId?: string | number;
+                payload?: { senderId?: string; channelId?: string };
+              };
+              const chId = String(packet.payload?.channelId ?? packet.channelId ?? "");
+              const senderId = String(packet.payload?.senderId ?? "");
+              if (chId) {
+                recordDmActivity(chId, senderId, myUserId);
+                void fetchDms();
+              }
+            } catch {
+              // Ignore
+            }
+          });
+        }
       },
     });
     client.activate();
     return () => {
       void client.deactivate();
     };
-  }, [token, pushNotification, addUnreadMention]);
+  }, [
+    token,
+    serverIdsKey,
+    myUserId,
+    pushNotification,
+    addUnreadMention,
+    recordServerChannelActivity,
+    recordDmActivity,
+    fetchDms,
+  ]);
 
   useEffect(() => {
     if (!activeToast) return;
@@ -837,6 +901,7 @@ export function WorkspacePage() {
   const defaultRightMode: RightPanelMode = dmMode ? "dm-profile" : "members";
 
   const signOut = () => {
+    void useVoiceStore.getState().leaveVoice();
     logout();
     navigate("/login", { replace: true });
   };
@@ -849,11 +914,19 @@ export function WorkspacePage() {
   };
 
   const userPanelFooter = (
-    <UserPanel
-      activeChannelId={activeChatChannelId}
-      onOpenProfile={() => setProfileOpen(true)}
-      onSignOut={signOut}
-    />
+    <div>
+      <VoiceStatusBar
+        onFocusVoiceChannel={(voiceChannelId) => {
+          setDmMode(false);
+          setSelectedChannelId(voiceChannelId);
+        }}
+      />
+      <UserPanel
+        activeChannelId={activeChatChannelId}
+        onOpenProfile={() => setProfileOpen(true)}
+        onSignOut={signOut}
+      />
+    </div>
   );
 
   return (
@@ -910,6 +983,8 @@ export function WorkspacePage() {
           }}
           selectedId={selectedServerId}
           servers={servers}
+          unreadByServer={unreadByServer}
+          unreadDmTotal={unreadDmTotal}
         />
 
         {dmMode ? (
@@ -918,9 +993,11 @@ export function WorkspacePage() {
             onSelectDm={(dm) => {
               setActiveDm(dm);
               setRightPanel("dm-profile");
+              markChannelRead(dm.channelId, null);
             }}
             onStartDmWithUser={handleStartDm}
             selectedDmChannelId={activeDm?.channelId ?? null}
+            unreadDms={unreadDms}
           />
         ) : (
           <ChannelSidebar
@@ -938,9 +1015,20 @@ export function WorkspacePage() {
             onEditChannel={(ch) => setEditingChannel(ch)}
             onOpenChannelPermissions={(ch) => setPermissionChannel(ch)}
             onReload={() => void refreshTree().catch(() => undefined)}
-            onSelectChannel={(channel) => setSelectedChannelId(channel.id)}
+            onSelectChannel={(channel) => {
+              setSelectedChannelId(channel.id);
+              markChannelRead(channel.id, selectedServerId);
+              if (channel.type === "VOICE" && token) {
+                const me = useAuthStore.getState().user;
+                const voice = useVoiceStore.getState();
+                if (me && voice.activeChannelId !== channel.id) {
+                  void voice.joinVoice(channel.id, channel.name, me.userId, me.displayName, token);
+                }
+              }
+            }}
             selectedChannelId={selectedChannelId}
             server={currentServer}
+            unreadChannels={unreadChannels}
             unreadMentions={unreadMentions}
           />
         )}
@@ -972,7 +1060,13 @@ export function WorkspacePage() {
               ) : activeChannel ? (
                 <>
                   <span className="text-[#80848e]">
-                    {activeChannel.type === "ANNOUNCEMENT" ? <MegaphoneIcon size={18} /> : <HashIcon size={19} />}
+                    {activeChannel.type === "VOICE" ? (
+                      <VolumeIcon size={18} />
+                    ) : activeChannel.type === "ANNOUNCEMENT" ? (
+                      <MegaphoneIcon size={18} />
+                    ) : (
+                      <HashIcon size={19} />
+                    )}
                   </span>
                   <h2 className="truncate text-[15px] font-bold text-white">{activeChannel.name}</h2>
                   {activeChannel.locked && (
@@ -1084,11 +1178,15 @@ export function WorkspacePage() {
 
           {activeChatChannelId && !treeError ? (
             <div className="flex min-h-0 flex-1">
-              <ChatPanel
-                channelId={activeChatChannelId}
-                channelName={dmMode ? dmPeerName : activeChannel?.name ?? ""}
-                isDm={dmMode}
-              />
+              {!dmMode && activeChannel?.type === "VOICE" ? (
+                <VoiceRoomPanel channelId={activeChannel.id} channelName={activeChannel.name} />
+              ) : (
+                <ChatPanel
+                  channelId={activeChatChannelId}
+                  channelName={dmMode ? dmPeerName : activeChannel?.name ?? ""}
+                  isDm={dmMode}
+                />
+              )}
               {rightPanel && (
                 <EngagementPanel
                   channelId={activeChatChannelId}

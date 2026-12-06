@@ -38,8 +38,13 @@ public class MessageSearchJdbcAdapter implements MessageSearchPort {
                     : " AND NOT EXISTS (SELECT 1 FROM presence_integration.attachments a WHERE a.message_id = m.id)");
         }
         if (!specification.query().isBlank()) {
-            sql.append(" AND MATCH(m.content) AGAINST (? IN NATURAL LANGUAGE MODE)");
+            sql.append(" AND (MATCH(m.content) AGAINST (? IN NATURAL LANGUAGE MODE) OR LOWER(m.content) LIKE LOWER(?) ESCAPE '\\\\')");
             parameters.add(specification.query());
+            String escaped = specification.query()
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_");
+            parameters.add("%" + escaped + "%");
         }
         sql.append(" ORDER BY m.id DESC LIMIT ?");
         parameters.add(limit);

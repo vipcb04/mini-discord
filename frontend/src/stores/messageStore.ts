@@ -21,6 +21,9 @@ interface MessageState {
   error: string | null;
   systemNotice: string | null;
   unreadMentions: Record<string, number>;
+  unreadChannels: Record<string, number>;
+  unreadByServer: Record<string, number>;
+  unreadDms: Record<string, number>;
   typingUsers: Record<string, { displayName: string; expiresAt: number }>;
   loadHistory: (channelId: string) => Promise<void>;
   loadOlder: () => Promise<void>;
@@ -33,6 +36,9 @@ interface MessageState {
   applyRealtimePacket: (packet: RealtimePacket) => void;
   pruneExpiredTyping: () => void;
   addUnreadMention: (channelId: string) => void;
+  recordServerChannelActivity: (serverId: string, channelId: string, senderId: string, myUserId: string) => void;
+  recordDmActivity: (channelId: string, senderId: string, myUserId: string) => void;
+  markChannelRead: (channelId: string, serverId?: string | null) => void;
   clearNotices: () => void;
 }
 
@@ -55,12 +61,19 @@ export const useMessageStore = create<MessageState>((set, get) => ({
   error: null,
   systemNotice: null,
   unreadMentions: {},
+  unreadChannels: {},
+  unreadByServer: {},
+  unreadDms: {},
   typingUsers: {},
 
   loadHistory: async (channelId) => {
     set((state) => {
       const nextUnread = { ...state.unreadMentions };
       delete nextUnread[channelId];
+      const nextChannels = { ...state.unreadChannels };
+      delete nextChannels[channelId];
+      const nextDms = { ...state.unreadDms };
+      delete nextDms[channelId];
       return {
         channelId,
         messages: [],
@@ -70,6 +83,8 @@ export const useMessageStore = create<MessageState>((set, get) => ({
         error: null,
         systemNotice: null,
         unreadMentions: nextUnread,
+        unreadChannels: nextChannels,
+        unreadDms: nextDms,
         typingUsers: {},
       };
     });
@@ -298,6 +313,58 @@ export const useMessageStore = create<MessageState>((set, get) => ({
           ...state.unreadMentions,
           [channelId]: (state.unreadMentions[channelId] ?? 0) + 1,
         },
+      };
+    });
+  },
+
+  recordServerChannelActivity: (serverId, channelId, senderId, myUserId) => {
+    set((state) => {
+      if (senderId === myUserId || state.channelId === channelId) return state;
+      return {
+        unreadChannels: {
+          ...state.unreadChannels,
+          [channelId]: (state.unreadChannels[channelId] ?? 0) + 1,
+        },
+        unreadByServer: {
+          ...state.unreadByServer,
+          [serverId]: (state.unreadByServer[serverId] ?? 0) + 1,
+        },
+      };
+    });
+  },
+
+  recordDmActivity: (channelId, senderId, myUserId) => {
+    set((state) => {
+      if (senderId === myUserId || state.channelId === channelId) return state;
+      return {
+        unreadDms: {
+          ...state.unreadDms,
+          [channelId]: (state.unreadDms[channelId] ?? 0) + 1,
+        },
+      };
+    });
+  },
+
+  markChannelRead: (channelId, serverId) => {
+    set((state) => {
+      const prevCh = state.unreadChannels[channelId] ?? 0;
+      const nextChannels = { ...state.unreadChannels };
+      delete nextChannels[channelId];
+      const nextMentions = { ...state.unreadMentions };
+      delete nextMentions[channelId];
+      const nextDms = { ...state.unreadDms };
+      delete nextDms[channelId];
+      const nextByServer = { ...state.unreadByServer };
+      if (serverId && prevCh > 0) {
+        const remaining = Math.max(0, (nextByServer[serverId] ?? 0) - prevCh);
+        if (remaining === 0) delete nextByServer[serverId];
+        else nextByServer[serverId] = remaining;
+      }
+      return {
+        unreadChannels: nextChannels,
+        unreadMentions: nextMentions,
+        unreadDms: nextDms,
+        unreadByServer: nextByServer,
       };
     });
   },

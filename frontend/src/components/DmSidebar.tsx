@@ -9,6 +9,7 @@ import {
 
 interface DmSidebarProps {
   selectedDmChannelId: string | null;
+  unreadDms: Record<string, number>;
   onSelectDm: (dm: DmConversationDto) => void;
   onStartDmWithUser: (targetUserId: string) => Promise<void>;
   footer?: ReactNode;
@@ -16,6 +17,7 @@ interface DmSidebarProps {
 
 export function DmSidebar({
   selectedDmChannelId,
+  unreadDms,
   onSelectDm,
   onStartDmWithUser,
   footer,
@@ -116,43 +118,58 @@ export function DmSidebar({
               const status = presenceByUserId[dm.peerUserId] ?? "OFFLINE";
               const meta = STATUS_META[status];
               const active = selectedDmChannelId === dm.channelId;
+              const unread = unreadDms[dm.channelId] ?? 0;
 
               return (
-                <button
-                  className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition ${
-                    active
-                      ? "bg-[#26262a] font-semibold text-white"
-                      : "text-[#949ba4] hover:bg-[#1e1f22] hover:text-[#dbdee1]"
-                  }`}
-                  key={dm.channelId}
-                  onClick={() => onSelectDm(dm)}
-                  type="button"
-                >
-                  <div className="relative shrink-0">
-                    {peer?.avatarUrl ? (
-                      <img
-                        alt={peerName}
-                        className="h-8 w-8 rounded-full object-cover"
-                        src={peer.avatarUrl}
-                      />
-                    ) : (
+                <div className="relative" key={dm.channelId}>
+                  {!active && unread > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -left-2 top-1/2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-white"
+                    />
+                  )}
+                  <button
+                    className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition ${
+                      active
+                        ? "bg-[var(--bg-hover)] font-semibold text-white"
+                        : unread > 0
+                          ? "font-semibold text-white hover:bg-white/[0.06]"
+                          : "text-[#949ba4] hover:bg-white/[0.05] hover:text-[#dbdee1]"
+                    }`}
+                    onClick={() => onSelectDm(dm)}
+                    type="button"
+                  >
+                    <div className="relative shrink-0">
+                      {peer?.avatarUrl ? (
+                        <img
+                          alt={peerName}
+                          className="h-8 w-8 rounded-full object-cover"
+                          src={peer.avatarUrl}
+                        />
+                      ) : (
+                        <span
+                          className={`grid h-8 w-8 place-items-center rounded-full text-xs font-bold text-white ${avatarBgColor(
+                            dm.peerUserId,
+                          )}`}
+                        >
+                          {peerName.slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
                       <span
-                        className={`grid h-8 w-8 place-items-center rounded-full text-xs font-bold text-white ${avatarBgColor(
-                          dm.peerUserId,
-                        )}`}
-                      >
-                        {peerName.slice(0, 1).toUpperCase()}
+                        className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[var(--bg-sidebar)] ${meta.dotClass}`}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm">{peerName}</p>
+                      <p className="truncate text-[10px] text-[#80848e]">{meta.label}</p>
+                    </div>
+                    {!active && unread > 0 && (
+                      <span className="animate-badge grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-[#f23f43] px-1.5 text-[10px] font-extrabold leading-none text-white">
+                        {unread > 99 ? "99+" : unread}
                       </span>
                     )}
-                    <span
-                      className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-[#121214] ${meta.dotClass}`}
-                    />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm">{peerName}</p>
-                    <p className="truncate text-[10px] text-[#80848e]">{meta.label}</p>
-                  </div>
-                </button>
+                  </button>
+                </div>
               );
             })}
           </div>

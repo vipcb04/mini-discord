@@ -151,10 +151,18 @@ public class MessageCommandService {
         );
 
         // 5. Broadcast across all nodes via Redis Pub/Sub Backplane
+        Map<String, Object> broadcastPayload = new java.util.HashMap<>(toBroadcastMap(message));
+        broadcastPayload.put("serverId", serverId != null ? serverId.toString() : "0");
+        broadcastPayload.put("dm", dmMode);
+        if (dmMode && dmRepository != null) {
+            dmRepository.findById(channelId).ifPresent(dm ->
+                    broadcastPayload.put("dmParticipants", List.of(dm.userAId().toString(), dm.userBId().toString()))
+            );
+        }
         realtimeBroadcast.broadcastToChannel(channelId, new RealtimeBroadcastPort.RealtimePacket(
                 "MESSAGE_CREATED",
                 channelId,
-                toBroadcastMap(message)
+                broadcastPayload
         ));
 
         // 6. Publish Async Domain Events to RabbitMQ (AFTER_COMMIT)

@@ -1,14 +1,18 @@
 import { useState, type ReactNode } from "react";
+import { avatarBgColor } from "../stores/engagementUiStore";
+import { useVoiceStore } from "../stores/voiceStore";
 import type { ChannelNodeDto, ServerMembership } from "../types/workspace";
 import { ContextMenu, type ContextMenuItem } from "./ContextMenu";
 import {
   HashIcon,
   LockIcon,
   MegaphoneIcon,
+  MicOffIcon,
   PlusIcon,
   ScrollTextIcon,
   SettingsIcon,
   UserPlusIcon,
+  VolumeIcon,
 } from "./Icons";
 
 interface ChannelSidebarProps {
@@ -18,6 +22,7 @@ interface ChannelSidebarProps {
   error: string | null;
   selectedChannelId: string | null;
   unreadMentions: Record<string, number>;
+  unreadChannels: Record<string, number>;
   onSelectChannel: (channel: ChannelNodeDto) => void;
   onCreateContent: (initialCategoryId?: string) => void;
   onEditCategory?: (category: ChannelNodeDto) => void;
@@ -29,7 +34,15 @@ interface ChannelSidebarProps {
   footer?: ReactNode;
 }
 
-function ChannelTypeGlyph({ type }: { type: ChannelNodeDto["type"] }) {
+function ChannelTypeGlyph({ type, voiceConnected }: { type: ChannelNodeDto["type"]; voiceConnected?: boolean }) {
+  if (type === "VOICE") {
+    return (
+      <VolumeIcon
+        className={`shrink-0 ${voiceConnected ? "text-[#23a55a]" : "opacity-75"}`}
+        size={16}
+      />
+    );
+  }
   if (type === "ANNOUNCEMENT") return <MegaphoneIcon className="shrink-0 opacity-75" size={16} />;
   if (type === "READ_ONLY") return <LockIcon className="shrink-0 opacity-75" size={14} />;
   return <HashIcon className="shrink-0 opacity-70" size={17} />;
@@ -53,49 +66,87 @@ function ChannelRow({
   onContextMenu: (e: React.MouseEvent, channel: ChannelNodeDto) => void;
 }) {
   const isSelected = selectedChannelId === channel.id;
+  const activeVoiceChannelId = useVoiceStore((s) => s.activeChannelId);
+  const voiceParticipants = useVoiceStore((s) => s.participants);
+  const speakingByUserId = useVoiceStore((s) => s.speakingByUserId);
+  const isVoiceConnectedHere = channel.type === "VOICE" && activeVoiceChannelId === channel.id;
+
   return (
-    <div
-      className={`group flex w-full items-center gap-1 rounded-md px-2 py-1.5 text-[14.5px] transition ${
-        isSelected
-          ? "bg-[var(--bg-hover)] font-medium text-white"
-          : "text-[#949ba4] hover:bg-white/[0.05] hover:text-[#dbdee1]"
-      }`}
-      onContextMenu={(e) => onContextMenu(e, channel)}
-    >
-      <button
-        aria-pressed={isSelected}
-        className="flex min-w-0 flex-1 items-center gap-2 text-left"
-        onClick={() => onSelectChannel(channel)}
-        type="button"
+    <div className="relative">
+      {!isSelected && unreadCount > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -left-2 top-1/2 h-2 w-1 -translate-y-1/2 rounded-r-full bg-white"
+        />
+      )}
+      <div
+        className={`group flex w-full items-center gap-1 rounded-md px-2 py-1.5 text-[14.5px] transition ${
+          isSelected
+            ? "bg-[var(--bg-hover)] font-medium text-white"
+            : unreadCount > 0
+              ? "font-semibold text-white hover:bg-white/[0.06]"
+              : "text-[#949ba4] hover:bg-white/[0.05] hover:text-[#dbdee1]"
+        }`}
+        onContextMenu={(e) => onContextMenu(e, channel)}
       >
-        <ChannelTypeGlyph type={channel.type} />
-        <span className={`min-w-0 flex-1 truncate ${unreadCount > 0 ? "font-bold text-white" : ""}`}>
-          {channel.name}
-        </span>
-        {unreadCount > 0 && (
-          <span className="rounded-full bg-[#f23f43] px-1.5 py-0.5 text-[10px] font-bold text-white">
-            {unreadCount}
-          </span>
-        )}
-        {channel.locked && (
-          <span aria-label="Kênh bị khóa" className="text-amber-300" title="Kênh giới hạn quyền">
-            <LockIcon size={13} />
-          </span>
-        )}
-      </button>
-      {isAdmin && onEditChannel && (
         <button
-          aria-label={`Chỉnh sửa kênh ${channel.name}`}
-          className="hidden h-5 w-5 shrink-0 place-items-center rounded text-[#949ba4] hover:bg-white/10 hover:text-white group-hover:grid"
-          onClick={(e) => {
-            e.stopPropagation();
-            onEditChannel(channel);
-          }}
-          title="Chỉnh sửa / Xóa kênh"
+          aria-pressed={isSelected}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          onClick={() => onSelectChannel(channel)}
           type="button"
         >
-          <SettingsIcon size={13} />
+          <ChannelTypeGlyph type={channel.type} voiceConnected={isVoiceConnectedHere} />
+          <span className={`min-w-0 flex-1 truncate ${unreadCount > 0 && !isSelected ? "font-semibold text-white" : ""}`}>
+            {channel.name}
+          </span>
+          {!isSelected && unreadCount > 0 && (
+            <span className="animate-badge grid h-[18px] min-w-[18px] place-items-center rounded-full bg-[#f23f43] px-1.5 text-[10px] font-extrabold leading-none text-white">
+              {unreadCount > 99 ? "99+" : unreadCount}
+            </span>
+          )}
+          {channel.locked && (
+            <span aria-label="Kênh bị khóa" className="text-amber-300" title="Kênh giới hạn quyền">
+              <LockIcon size={13} />
+            </span>
+          )}
         </button>
+        {isAdmin && onEditChannel && (
+          <button
+            aria-label={`Chỉnh sửa kênh ${channel.name}`}
+            className="hidden h-5 w-5 shrink-0 place-items-center rounded text-[#949ba4] hover:bg-white/10 hover:text-white group-hover:grid"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEditChannel(channel);
+            }}
+            title="Chỉnh sửa / Xóa kênh"
+            type="button"
+          >
+            <SettingsIcon size={13} />
+          </button>
+        )}
+      </div>
+
+      {isVoiceConnectedHere && voiceParticipants.length > 0 && (
+        <div className="ml-6 mt-1 space-y-1 pb-1">
+          {voiceParticipants.map((p) => {
+            const speaking = !!speakingByUserId[p.userId];
+            return (
+              <div className="flex items-center gap-2 px-1.5 py-0.5 text-xs text-[#b5bac1]" key={p.userId}>
+                <span
+                  className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-bold text-white ${avatarBgColor(
+                    p.userId,
+                  )} ${speaking ? "ring-2 ring-[#23a55a]" : ""}`}
+                >
+                  {p.displayName.slice(0, 1).toUpperCase()}
+                </span>
+                <span className={`min-w-0 flex-1 truncate ${speaking ? "font-semibold text-white" : ""}`}>
+                  {p.displayName}
+                </span>
+                {p.muted && <MicOffIcon className="shrink-0 text-[#f23f43]" size={11} />}
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );
@@ -108,6 +159,7 @@ export function ChannelSidebar({
   error,
   selectedChannelId,
   unreadMentions,
+  unreadChannels,
   onSelectChannel,
   onCreateContent,
   onEditCategory,
@@ -276,7 +328,7 @@ export function ChannelSidebar({
                         onEditChannel={onEditChannel}
                         onSelectChannel={onSelectChannel}
                         selectedChannelId={selectedChannelId}
-                        unreadCount={unreadMentions[channel.id] ?? 0}
+                        unreadCount={(unreadChannels[channel.id] ?? 0) + (unreadMentions[channel.id] ?? 0)}
                       />
                     ))
                   )}
@@ -292,7 +344,7 @@ export function ChannelSidebar({
               onEditChannel={onEditChannel}
               onSelectChannel={onSelectChannel}
               selectedChannelId={selectedChannelId}
-              unreadCount={unreadMentions[node.id] ?? 0}
+              unreadCount={(unreadChannels[node.id] ?? 0) + (unreadMentions[node.id] ?? 0)}
             />
           ),
         )}

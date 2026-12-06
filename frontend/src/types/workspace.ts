@@ -28,7 +28,7 @@ export interface PermissionOverwrite {
 export interface ChannelNodeDto {
   id: Id;
   name: string;
-  type: "CATEGORY" | "TEXT" | "ANNOUNCEMENT" | "READ_ONLY";
+  type: "CATEGORY" | "TEXT" | "ANNOUNCEMENT" | "READ_ONLY" | "VOICE";
   children: ChannelNodeDto[];
   categoryId: Id | null;
   syncPermissions: boolean;
@@ -63,7 +63,7 @@ export interface CreateCategoryRequest {
   denyMask: number;
 }
 
-export type ChannelType = "TEXT" | "ANNOUNCEMENT" | "READ_ONLY";
+export type ChannelType = "TEXT" | "ANNOUNCEMENT" | "READ_ONLY" | "VOICE";
 
 export interface CreateChannelRequest {
   categoryId: Id | null;

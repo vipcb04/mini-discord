@@ -38,6 +38,21 @@ public class RedisPubSubMessageListener implements MessageListener {
             if (packet.channelId() != null) {
                 messagingTemplate.convertAndSend("/topic/channel." + packet.channelId(), packet);
             }
+            if ("MESSAGE_CREATED".equals(packet.eventType()) && packet.payload() != null) {
+                Object serverIdObj = packet.payload().get("serverId");
+                String serverId = serverIdObj != null ? serverIdObj.toString() : null;
+                boolean isDm = Boolean.TRUE.equals(packet.payload().get("dm"));
+                if (!isDm && serverId != null && !serverId.isBlank() && !"0".equals(serverId)) {
+                    messagingTemplate.convertAndSend("/topic/server." + serverId + ".activity", packet);
+                }
+                if (isDm && packet.payload().get("dmParticipants") instanceof java.util.List<?> participants) {
+                    for (Object uid : participants) {
+                        if (uid != null) {
+                            messagingTemplate.convertAndSend("/topic/user." + uid + ".dm-activity", packet);
+                        }
+                    }
+                }
+            }
         } catch (Exception e) {
             log.warn("Failed to forward Redis Pub/Sub packet to WebSocket clients: {}", e.getMessage());
         }
